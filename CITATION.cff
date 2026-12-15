@@ -1,23 +1,46 @@
 cff-version: 1.2.0
-title: "Quadritary Neural Network (QNN) — Hybrid Phase-Resonance Engine"
-message: "If you use this software or its underlying architecture in your research, please cite it using these metadata."
+title: "Quadritary Neural Network (QNN) — Reference Engine"
+message: "If you use this software or architecture in your research, please cite both the scientific whitepaper (preferred-citation) and this software archive."
 type: software
+version: "1.0.0"
+date-released: "2026-12-15"
+doi: "10.5281/zenodo.25229188"
+repository-code: "https://github.com/mathematicpl-arch/quadritary-neural-network"
+license: "PolyForm-Noncommercial-1.0.0"
+license-url: "https://polyformproject.org/licenses/noncommercial/1.0.0"
 authors:
   - family-names: "Luedtke"
     given-names: "Philipp"
     orcid: "https://orcid.org/0009-0006-8647-8508"
-repository-code: "https://github.com/mathematicpl-arch/quadritary-neural-network"
-abstract: "An independent, arbitrarily scalable neural network architecture based on fractal and recursive phase-oscillator dynamics on S1 (Kuramoto synchronization) with four strict quadrity logic sectors (Yes, No, Neither-Nor, All-at-once), capable of operating standalone or scaling into native Phase-Resonance LLMs as well as optional hybrid rendering."
+abstract: >-
+  Independent, scale-invariant neural network architecture built on discrete-time
+  fractal-recursive phase-oscillator dynamics on S¹, strict four-valued quadrity
+  logic (Yes, No, Neither-Nor, All-at-once), and O(1) Oja-Hebbian phase-anchor
+  long-term memory compression. Includes the 10,000-oscillator core
+  (qnn_end_to_end.py), FastAPI server with optional OpenAI-compatible hybrid
+  rendering (qnn_chat_server.py), and interactive telemetry web UI.
 keywords:
-  - "quadritary-neural-network"
-  - "oscillatory-neural-networks"
-  - "kuramoto-model"
-  - "quadrity"
-  - "local-llm"
-  - "phase-synchronization"
-license: PolyForm-Noncommercial-1.0.0
-version: "1.0.0"
-date-released: "2026-12-15"
+  - "Quadritary Neural Network"
+  - "Oscillatory Neural Networks"
+  - "Kuramoto Synchronization"
+  - "Complex-Valued Neural Networks"
+  - "Four-Valued Logic"
+  - "Quadrity"
+  - "Fractal Attractor Dynamics"
+  - "O(1) Memory Compression"
+  - "Hebbian Plasticity"
+  - "Phase-Resonance LLM"
+  - "Proto-Consciousness"
+preferred-citation:
+  type: article
+  title: "The Quadritary Neural Network (QNN): A Fractal-Recursive Phase-Oscillator Architecture on S¹ with Four-Valued Quadrity Logic, O(1) Memory Compression, and Proto-Conscious Resonance Dynamics"
+  authors:
+    - family-names: "Luedtke"
+      given-names: "Philipp"
+      orcid: "https://orcid.org/0009-0006-8647-8508"
+  doi: "10.5281/zenodo.25233257"
+  year: 2026
+  month: 12
 references:
   - type: article
     title: "Integrative Theory of Science (ITS)"
@@ -33,3 +56,10 @@ references:
         given-names: "Philipp"
         orcid: "https://orcid.org/0009-0006-8647-8508"
     doi: "10.5281/zenodo.23862279"
+  - type: article
+    title: "The Quadritary Neural Network (QNN): A Fractal-Recursive Phase-Oscillator Architecture on S¹ with Four-Valued Quadrity Logic, O(1) Memory Compression, and Proto-Conscious Resonance Dynamics"
+    authors:
+      - family-names: "Luedtke"
+        given-names: "Philipp"
+        orcid: "https://orcid.org/0009-0006-8647-8508"
+    doi: "10.5281/zenodo.25233257"

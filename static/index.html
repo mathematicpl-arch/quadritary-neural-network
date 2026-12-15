@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Interaktives Sprachdialog- und Metakognitions-Frontend für das 10.000-Neuronen Quadritäre Neuronale Netzwerk (100 Mio. effektive Synapsen) im komplexen Phasenraum." />
+  <title>QNN Sprachdialog &amp; Metakognition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #0b0d10;
+      --bg-panel: #111419;
+      --bg-surface: #171b22;
+      --bg-surface-hover: #1d222b;
+      --bg-input: #0e1116;
+
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+
+      --text-primary: #edf1f5;
+      --text-secondary: #9aa4b2;
+      --text-muted: #657181;
+
+      /* Quadritäre 4-Achsen-Farbskala */
+      --axis-ja: #2dd4bf;
+      --axis-ja-soft: rgba(45, 212, 191, 0.13);
+      --axis-nein: #f06449;
+      --axis-nein-soft: rgba(240, 100, 73, 0.14);
+      --axis-ambiv: #e2b340;
+      --axis-ambiv-soft: rgba(226, 179, 64, 0.14);
+      --axis-holo: #38bdf8;
+      --axis-holo-soft: rgba(56, 189, 248, 0.14);
+      --axis-dialectic: #f59e0b;
+      --axis-dialectic-soft: rgba(245, 158, 11, 0.15);
+
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.58;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1.18fr) minmax(380px, 0.82fr);
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* ============================================================
+       LINKE SPALTE: LLM-SPRACHDIALOG
+       ============================================================ */
+    .chat-pane {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+      background: var(--bg-app);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .pane-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 15px 24px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .brand p {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      margin-top: 2px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .session-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .session-meta span strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .voice-toggle {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 5px 9px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .voice-toggle:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    .voice-toggle.active {
+      background: var(--axis-ja-soft);
+      color: var(--axis-ja);
+      border-color: rgba(45, 212, 191, 0.35);
+    }
+
+    .chat-feed {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 22px 24px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      scroll-behavior: smooth;
+    }
+
+    .chat-feed::-webkit-scrollbar,
+    .telemetry-pane::-webkit-scrollbar {
+      width: 6px;
+    }
+    .chat-feed::-webkit-scrollbar-thumb,
+    .telemetry-pane::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+    }
+
+    .empty-state {
+      margin: auto 0;
+      padding: 26px 24px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      max-width: 660px;
+    }
+
+    .empty-state h2 {
+      font-size: 15.5px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text-primary);
+    }
+
+    .empty-state p {
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .starter-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .starter-chip {
+      appearance: none;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 7px 11px;
+      font-size: 12.5px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+      text-align: left;
+    }
+
+    .starter-chip:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    /* Nachrichten */
+    .msg-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 86%;
+      animation: fadeSlide 180ms ease-out;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-row.user {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .msg-row.assistant {
+      align-self: flex-start;
+      align-items: stretch;
+      max-width: 92%;
+      width: 100%;
+    }
+
+    .msg-bubble.user {
+      background: #1c2430;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      padding: 11px 15px;
+      border-radius: var(--radius-md) var(--radius-md) 3px var(--radius-md);
+      font-size: 13.5px;
+      white-space: pre-wrap;
+    }
+
+    .msg-bubble.assistant {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 15px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .assistant-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .logic-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      padding: 3px 9px;
+      border-radius: 4px;
+      font-family: var(--font-mono);
+    }
+
+    .logic-badge .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .logic-badge.ja { background: var(--axis-ja-soft); color: var(--axis-ja); }
+    .logic-badge.nein { background: var(--axis-nein-soft); color: var(--axis-nein); }
+    .logic-badge.ambiv { background: var(--axis-ambiv-soft); color: var(--axis-ambiv); }
+    .logic-badge.holo { background: var(--axis-holo-soft); color: var(--axis-holo); }
+    .logic-badge.dialectic { background: var(--axis-dialectic-soft); color: var(--axis-dialectic); }
+
+    .assistant-top-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .coherence-mini {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .coherence-mini strong {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .btn-speak {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 3px 8px;
+      font-size: 11.5px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .btn-speak:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    .btn-speak.speaking {
+      background: var(--axis-holo-soft);
+      color: var(--axis-holo);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .assistant-text {
+      color: var(--text-primary);
+      font-size: 14px;
+      line-height: 1.66;
+      min-height: 22px;
+    }
+
+    .streaming-caret {
+      display: inline-block;
+      width: 2px;
+      height: 14px;
+      margin-left: 3px;
+      vertical-align: -2px;
+      background: var(--text-secondary);
+      animation: blink 750ms steps(2, start) infinite;
+    }
+
+    @keyframes blink {
+      to { opacity: 0; }
+    }
+
+    /* Kompaktes Aktions- & Phasen-Log-Band */
+    .assistant-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-ghost {
+      appearance: none;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 4px 9px;
+      font-size: 11.5px;
+      font-family: var(--font-sans);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-ghost:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-phase-log {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .train-status {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--axis-ja);
+    }
+
+    /* Einklappbares Phasen-Log */
+    .phase-log-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .phase-log-drawer.open {
+      display: flex;
+    }
+
+    .phase-log-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .phase-log-label {
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-size: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    .traj-chain {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .traj-step {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: var(--text-primary);
+    }
+
+    .traj-step .deg {
+      color: var(--text-muted);
+      margin-left: 4px;
+    }
+
+    .traj-arrow {
+      color: var(--text-muted);
+    }
+
+    /* Trainings-Drawer */
+    .train-drawer {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    .train-drawer.open {
+      display: flex;
+    }
+
+    .train-drawer-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .quad-btn {
+      appearance: none;
+      background: var(--bg-panel);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      cursor: pointer;
+    }
+
+    .quad-btn:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    .train-input {
+      flex: 1 1 160px;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-family: var(--font-sans);
+      outline: none;
+    }
+
+    /* Composer mit Mikrofon (STT) */
+    .composer {
+      padding: 14px 24px 18px;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .composer-form {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 8px 10px 8px 14px;
+      transition: border-color 140ms ease;
+    }
+
+    .composer-form:focus-within {
+      border-color: var(--border-strong);
+    }
+
+    #chat-input {
+      flex: 1 1 auto;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.45;
+      resize: none;
+      max-height: 120px;
+      padding: 4px 0;
+    }
+
+    #chat-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    #mic-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    #mic-btn:hover:not(:disabled) {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    #mic-btn.listening {
+      background: var(--axis-nein-soft);
+      color: var(--axis-nein);
+      border-color: rgba(240, 100, 73, 0.45);
+    }
+
+    #mic-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    #send-btn {
+      appearance: none;
+      background: var(--text-primary);
+      color: #0b0d10;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 8px 16px;
+      height: 34px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: opacity 140ms ease;
+      flex-shrink: 0;
+    }
+
+    #send-btn:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+
+    #send-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .stt-hint {
+      margin-top: 6px;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      min-height: 15px;
+    }
+
+    /* ============================================================
+       RECHTE SPALTE: SYNAPSEN, LIVE-PHASENRAUM & TELEMETRIE
+       ============================================================ */
+    .telemetry-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      height: 100%;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 22px 24px;
+      background: var(--bg-panel);
+    }
+
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .section-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* Synapsen-Architektur-Karte */
+    .synapse-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .synapse-primary {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .synapse-primary .sep {
+      color: var(--text-muted);
+      margin: 0 6px;
+    }
+
+    .synapse-secondary {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    /* Radar */
+    .radar-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 315px;
+      aspect-ratio: 1 / 1;
+      margin: 0 auto;
+      background: var(--bg-app);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 8px;
+    }
+
+    #phase-radar {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .metric-cell {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 8px 9px;
+    }
+
+    .metric-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-top: 2px;
+    }
+
+    /* 4-Sektoren-Verteilung */
+    .sector-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+    }
+
+    .sector-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .sector-row-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+    }
+
+    .sector-name {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .sector-stats {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+    }
+
+    .sector-stats .cos {
+      color: var(--text-muted);
+      margin-left: 6px;
+    }
+
+    .bar-track {
+      height: 6px;
+      width: 100%;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 3px;
+      transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .bar-fill.ja { background: var(--axis-ja); }
+    .bar-fill.nein { background: var(--axis-nein); }
+    .bar-fill.ambiv { background: var(--axis-ambiv); }
+    .bar-fill.holo { background: var(--axis-holo); }
+
+    /* Live-Regler */
+    .controls-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 112px 1fr 62px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .slider-label {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--bg-app);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      border: 2px solid var(--bg-app);
+      cursor: pointer;
+    }
+
+    .controls-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .param-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    #reset-btn {
+      appearance: none;
+      background: rgba(240, 100, 73, 0.12);
+      color: var(--axis-nein);
+      border: 1px solid rgba(240, 100, 73, 0.28);
+      border-radius: var(--radius-sm);
+      padding: 6px 12px;
+      font-size: 11.5px;
+      font-weight: 500;
+      font-family: var(--font-mono);
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+
+    #reset-btn:hover {
+      background: rgba(240, 100, 73, 0.22);
+    }
+
+    @media (max-width: 980px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        height: auto;
+        overflow: visible;
+      }
+      .chat-pane {
+        height: 72dvh;
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+      .telemetry-pane {
+        height: auto;
+        overflow: visible;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <!-- LINKE SPALTE: NATÜRLICHER LLM-SPRACHDIALOG -->
+    <section class="chat-pane" aria-label="QNN Sprachdialog">
+      <header class="pane-header">
+        <div class="brand">
+          <h1>QNN Sprachdialog &amp; Metakognition</h1>
+          <p id="model-subtitle">Autoregressive Phase-to-Language-Engine · Non-Markovian Memory</p>
+        </div>
+        <div class="header-right">
+          <div class="session-meta">
+            <span>Zug <strong id="meta-turn">0</strong></span>
+            <span>Lexikon <strong id="meta-vocab">320</strong></span>
+            <span>Anker <strong id="meta-buffer">12</strong></span>
+          </div>
+          <button id="auto-tts-btn" type="button" class="voice-toggle" title="Antworten automatisch vorlesen (Web Speech API)">
+            Auto-Vorlesen
+          </button>
+        </div>
+      </header>
+
+      <div id="chat-feed" class="chat-feed">
+        <div id="empty-state" class="empty-state">
+          <h2>Sprachdialog im komplexen Phasenraum bereit</h2>
+          <p>
+            Stelle eine Frage, teile einen Gedanken oder nutze das Mikrofon. Das QNN wandert
+            autoregressiv durch seinen 10.000-Neuronen-Attraktor und antwortet in natürlichem Deutsch –
+            alle Phasen-Metriken findest du kompakt im einklappbaren „Phasen-Log“ unter jeder Antwort.
+          </p>
+          <div class="starter-grid">
+            <button type="button" class="starter-chip" data-prompt="Warum sind Wahrheit, Klarheit und Vertrauen so wichtig für gute Entscheidungen?">Frage · Wahrheit &amp; Vertrauen</button>
+            <button type="button" class="starter-chip" data-prompt="Nein, dieser Plan hat einen ernsten Widerspruch, zu viel Risiko und klare Grenzen.">Widerspruch · Risiko &amp; Grenze</button>
+            <button type="button" class="starter-chip" data-prompt="Ist Freiheit eher ein Paradoxon in der Schwebe oder eine klare Wahl?">Reflexion · Freiheit &amp; Paradoxon</button>
+            <button type="button" class="starter-chip" data-prompt="Wie verbinden sich Mensch, Sprache und Bewusstsein zu einer lebendigen Ganzheit?">Holistisch · Bewusstsein &amp; Ganzheit</button>
+            <button type="button" class="starter-chip" data-prompt="Einerseits spüre ich Klarheit und Hoffnung, andererseits auch Zweifel und berechtigte Kritik.">Dialektik · Hoffnung vs. Zweifel</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="composer">
+        <form id="chat-form" class="composer-form">
+          <textarea
+            id="chat-input"
+            rows="1"
+            placeholder="Schreibe eine Nachricht oder sprich über das Mikrofon… (Enter = Senden)"
+            aria-label="Nachricht eingeben"
+          ></textarea>
+          <button id="mic-btn" type="button" title="Spracheingabe (Web Speech API, de-DE)" aria-label="Mikrofon starten">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+          </button>
+          <button id="send-btn" type="submit">Senden</button>
+        </form>
+        <div id="stt-hint" class="stt-hint"></div>
+      </footer>
+    </section>
+
+    <!-- RECHTE SPALTE: SYNAPSEN, LIVE-PHASENRAUM & TELEMETRIE -->
+    <aside class="telemetry-pane" aria-label="Synapsen-Architektur und Live-Phasenraum">
+      <div class="section-block">
+        <div class="section-header">
+          <span class="section-title">Synapsen-Architektur</span>
+          <span id="device-badge" class="section-sub">low_rank · cpu</span>
+        </div>
+        <div class="synapse-card">
+          <div id="synapse-primary" class="synapse-primary">
+            10.000 Neuronen <span class="sep">|</span> 100.000.000 effektive Synapsen
+          </div>
+          <div id="synapse-secondary" class="synapse-secondary">
+            2,56 Mio. aktive Rang-128-Basisparameter (U · Vᴴ · 39,1× Kompression)
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <div class="section-header">
+          <span class="section-title">Einheitskreis-Radar (500 Neuronen)</span>
+          <span id="radar-dominant-label" class="section-sub">Urzustand Z<sub>−1</sub> = 0</span>
+        </div>
+        <div class="radar-wrap">
+          <canvas id="phase-radar" aria-label="Komplexer Einheitskreis-Phasenradar"></canvas>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-cell">
+            <div class="metric-label">Kuramoto R</div>
+            <div id="metric-r" class="metric-val">0.000</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Phase θ̄</div>
+            <div id="metric-theta" class="metric-val">0.0°</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Entropie H<sub>θ</sub></div>
+            <div id="metric-entropy" class="metric-val">0.00 Bit</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-label">Delta ‖ΔZ‖₂</div>
+            <div id="metric-delta" class="metric-val">0.000</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <div class="section-header">
+          <span class="section-title">Quadritäre Sektor-Verteilung</span>
+          <span id="coexistence-pill" class="section-sub">Keine Koexistenz</span>
+        </div>
+        <div class="sector-list">
+          <div class="sector-item">
+            <div class="sector-row-head">
+              <span class="sector-name">0° · Affirmativ / Ja</span>
+              <span class="sector-stats"><span id="sec-pct-0">0.0%</span><span id="sec-cos-0" class="cos">cos +0.00</span></span>
+            </div>
+            <div class="bar-track"><div id="sec-bar-0" class="bar-fill ja"></div></div>
+          </div>
+          <div class="sector-item">
+            <div class="sector-row-head">
+              <span class="sector-name">90° · Negation / Nein</span>
+              <span class="sector-stats"><span id="sec-pct-1">0.0%</span><span id="sec-cos-1" class="cos">cos +0.00</span></span>
+            </div>
+            <div class="bar-track"><div id="sec-bar-1" class="bar-fill nein"></div></div>
+          </div>
+          <div class="sector-item">
+            <div class="sector-row-head">
+              <span class="sector-name">180° · Ambivalenz / Weder-Noch</span>
+              <span class="sector-stats"><span id="sec-pct-2">0.0%</span><span id="sec-cos-2" class="cos">cos +0.00</span></span>
+            </div>
+            <div class="bar-track"><div id="sec-bar-2" class="bar-fill ambiv"></div></div>
+          </div>
+          <div class="sector-item">
+            <div class="sector-row-head">
+              <span class="sector-name">270° · Holistisch / Alles-auf-einmal</span>
+              <span class="sector-stats"><span id="sec-pct-3">0.0%</span><span id="sec-cos-3" class="cos">cos +0.00</span></span>
+            </div>
+            <div class="bar-track"><div id="sec-bar-3" class="bar-fill holo"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <div class="section-header">
+          <span class="section-title">4-Faktoren-Steuerung &amp; Dynamik</span>
+          <span class="section-sub">Ψ = a·Z + b(1−Z) + c·e<sup>iπZ</sup> + d·Z<sub>n−1</sub></span>
+        </div>
+        <div class="controls-panel">
+          <div class="slider-row">
+            <label class="slider-label" for="slider-steps">Schritte T</label>
+            <input id="slider-steps" type="range" min="1" max="50" step="1" value="12" />
+            <span id="val-steps" class="slider-val">12</span>
+          </div>
+          <div class="slider-row">
+            <label class="slider-label" for="slider-a">|a| Resonanz</label>
+            <input id="slider-a" type="range" min="0.00" max="2.50" step="0.05" value="1.20" />
+            <span id="val-a" class="slider-val">1.200</span>
+          </div>
+          <div class="slider-row">
+            <label class="slider-label" for="slider-b">|b| Kontrast</label>
+            <input id="slider-b" type="range" min="0.000" max="0.120" step="0.002" value="0.016" />
+            <span id="val-b" class="slider-val">0.016</span>
+          </div>
+          <div class="slider-row">
+            <label class="slider-label" for="slider-c">|c| Holomorph</label>
+            <input id="slider-c" type="range" min="0.000" max="0.040" step="0.001" value="0.007" />
+            <span id="val-c" class="slider-val">0.007</span>
+          </div>
+          <div class="slider-row">
+            <label class="slider-label" for="slider-d">|d| Gedächtnis</label>
+            <input id="slider-d" type="range" min="0.00" max="1.50" step="0.05" value="0.55" />
+            <span id="val-d" class="slider-val">0.550</span>
+          </div>
+          <div class="controls-footer">
+            <span id="param-sync-status" class="param-hint">Bereit</span>
+            <button id="reset-btn" type="button">Reset auf Z<sub>−1</sub> = 0</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    (() => {
+      const AXIS_COLORS = ["#2dd4bf", "#f06449", "#e2b340", "#38bdf8"];
+
+      // DOM-Referenzen
+      const chatFeed = document.getElementById("chat-feed");
+      const emptyState = document.getElementById("empty-state");
+      const chatForm = document.getElementById("chat-form");
+      const chatInput = document.getElementById("chat-input");
+      const sendBtn = document.getElementById("send-btn");
+      const micBtn = document.getElementById("mic-btn");
+      const sttHint = document.getElementById("stt-hint");
+      const autoTtsBtn = document.getElementById("auto-tts-btn");
+      const resetBtn = document.getElementById("reset-btn");
+
+      const metaTurn = document.getElementById("meta-turn");
+      const metaVocab = document.getElementById("meta-vocab");
+      const metaBuffer = document.getElementById("meta-buffer");
+      const deviceBadge = document.getElementById("device-badge");
+      const synapsePrimary = document.getElementById("synapse-primary");
+      const synapseSecondary = document.getElementById("synapse-secondary");
+
+      const radarCanvas = document.getElementById("phase-radar");
+      const radarCtx = radarCanvas.getContext("2d");
+      const radarDominantLabel = document.getElementById("radar-dominant-label");
+      const coexistencePill = document.getElementById("coexistence-pill");
+
+      const metricR = document.getElementById("metric-r");
+      const metricTheta = document.getElementById("metric-theta");
+      const metricEntropy = document.getElementById("metric-entropy");
+      const metricDelta = document.getElementById("metric-delta");
+
+      const sliderSteps = document.getElementById("slider-steps");
+      const sliderA = document.getElementById("slider-a");
+      const sliderB = document.getElementById("slider-b");
+      const sliderC = document.getElementById("slider-c");
+      const sliderD = document.getElementById("slider-d");
+      const valSteps = document.getElementById("val-steps");
+      const valA = document.getElementById("val-a");
+      const valB = document.getElementById("val-b");
+      const valC = document.getElementById("val-c");
+      const valD = document.getElementById("val-d");
+      const paramSyncStatus = document.getElementById("param-sync-status");
+
+      // Sprach- & Animationszustand
+      let autoSpeak = false;
+      let activeSpeakBtn = null;
+      let targetPhases = [];
+      let currentPhases = [];
+      let targetR = 0;
+      let currentR = 0;
+      let targetMeanAngle = 0;
+      let currentMeanAngle = 0;
+      let isInitialized = false;
+
+      const radialOffsets = Array.from({ length: 500 }, (_, i) => {
+        const s = Math.sin(i * 12.9898) * 43758.5453;
+        const frac = s - Math.floor(s);
+        return 0.78 + frac * 0.22;
+      });
+
+      function escapeHtml(text) {
+        return String(text)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function classifyAngleIndex(rad) {
+        const w = ((rad % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        if (w < Math.PI / 4 || w >= (7 * Math.PI) / 4) return 0;
+        if (w < (3 * Math.PI) / 4) return 1;
+        if (w < (5 * Math.PI) / 4) return 2;
+        return 3;
+      }
+
+      function shortestAngleLerp(curr, target, alpha) {
+        let diff = ((target - curr + Math.PI) % (2 * Math.PI)) - Math.PI;
+        if (diff < -Math.PI) diff += 2 * Math.PI;
+        return curr + diff * alpha;
+      }
+
+      // ============================================================
+      // WEB SPEECH API: TTS (VORLESEN) & STT (MIKROFON)
+      // ============================================================
+      const hasTTS = typeof window !== "undefined" && "speechSynthesis" in window;
+      const SpeechRec = typeof window !== "undefined"
+        ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+        : null;
+
+      function stopSpeaking() {
+        if (hasTTS) window.speechSynthesis.cancel();
+        if (activeSpeakBtn) {
+          activeSpeakBtn.classList.remove("speaking");
+          activeSpeakBtn.textContent = "Vorlesen";
+          activeSpeakBtn = null;
+        }
+      }
+
+      function speakText(text, btnEl) {
+        if (!hasTTS) return;
+        if (activeSpeakBtn === btnEl && window.speechSynthesis.speaking) {
+          stopSpeaking();
+          return;
+        }
+        stopSpeaking();
+
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "de-DE";
+        utter.rate = 1.02;
+        utter.pitch = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        const deVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("de"));
+        if (deVoice) utter.voice = deVoice;
+
+        if (btnEl) {
+          activeSpeakBtn = btnEl;
+          btnEl.classList.add("speaking");
+          btnEl.textContent = "Stopp";
+        }
+        utter.onend = () => stopSpeaking();
+        utter.onerror = () => stopSpeaking();
+        window.speechSynthesis.speak(utter);
+      }
+
+      autoTtsBtn.addEventListener("click", () => {
+        if (!hasTTS) {
+          sttHint.textContent = "Sprachausgabe (speechSynthesis) wird von diesem Browser nicht unterstützt.";
+          return;
+        }
+        autoSpeak = !autoSpeak;
+        autoTtsBtn.classList.toggle("active", autoSpeak);
+        autoTtsBtn.textContent = autoSpeak ? "Auto-Vorlesen: An" : "Auto-Vorlesen";
+        if (!autoSpeak) stopSpeaking();
+      });
+
+      let recognition = null;
+      let isListening = false;
+
+      if (SpeechRec) {
+        recognition = new SpeechRec();
+        recognition.lang = "de-DE";
+        recognition.interimResults = true;
+        recognition.continuous = false;
+
+        recognition.onstart = () => {
+          isListening = true;
+          micBtn.classList.add("listening");
+          sttHint.textContent = "Mikrofon aktiv – bitte sprechen (de-DE)…";
+        };
+
+        recognition.onresult = (event) => {
+          let transcript = "";
+          let isFinal = false;
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+            if (event.results[i].isFinal) isFinal = true;
+          }
+          chatInput.value = transcript.trim();
+          chatInput.style.height = "auto";
+          chatInput.style.height = `${Math.min(120, chatInput.scrollHeight)}px`;
+          if (isFinal && chatInput.value.trim()) {
+            sttHint.textContent = "Sprache erkannt – sende Nachricht…";
+            sendMessage(chatInput.value);
+          }
+        };
+
+        recognition.onerror = (event) => {
+          sttHint.textContent = `Mikrofon-Hinweis: ${event.error}`;
+        };
+
+        recognition.onend = () => {
+          isListening = false;
+          micBtn.classList.remove("listening");
+          setTimeout(() => {
+            if (!isListening) sttHint.textContent = "";
+          }, 2200);
+        };
+
+        micBtn.addEventListener("click", () => {
+          if (isListening) {
+            recognition.stop();
+          } else {
+            stopSpeaking();
+            try {
+              recognition.start();
+            } catch {
+              sttHint.textContent = "Mikrofon konnte nicht gestartet werden.";
+            }
+          }
+        });
+      } else {
+        micBtn.disabled = true;
+        micBtn.title = "SpeechRecognition wird von diesem Browser nicht unterstützt";
+      }
+
+      // ============================================================
+      // HTML5 CANVAS EINHEITSKREIS-RADAR
+      // ============================================================
+      function resizeRadar() {
+        const rect = radarCanvas.parentElement.getBoundingClientRect();
+        const size = Math.max(180, Math.floor(rect.width - 16));
+        const dpr = window.devicePixelRatio || 1;
+        radarCanvas.width = Math.floor(size * dpr);
+        radarCanvas.height = Math.floor(size * dpr);
+        radarCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawRadar() {
+        const dpr = window.devicePixelRatio || 1;
+        const w = radarCanvas.width / dpr;
+        const h = radarCanvas.height / dpr;
+        const cx = w / 2;
+        const cy = h / 2;
+        const radius = Math.min(w, h) * 0.37;
+
+        radarCtx.clearRect(0, 0, w, h);
+
+        currentR += (targetR - currentR) * 0.14;
+        currentMeanAngle = shortestAngleLerp(currentMeanAngle, targetMeanAngle, 0.14);
+
+        if (targetPhases.length > 0) {
+          if (currentPhases.length !== targetPhases.length) {
+            currentPhases = targetPhases.slice();
+          } else {
+            for (let i = 0; i < targetPhases.length; i++) {
+              currentPhases[i] = shortestAngleLerp(currentPhases[i], targetPhases[i], 0.16);
+            }
+          }
+        } else {
+          currentPhases = [];
+        }
+
+        [0.25, 0.5, 0.75, 1.0].forEach((frac, idx) => {
+          radarCtx.beginPath();
+          radarCtx.arc(cx, cy, radius * frac, 0, Math.PI * 2);
+          radarCtx.strokeStyle = idx === 3 ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.065)";
+          radarCtx.lineWidth = idx === 3 ? 1.25 : 1;
+          radarCtx.stroke();
+        });
+
+        radarCtx.save();
+        radarCtx.setLineDash([3, 4]);
+        radarCtx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+        radarCtx.lineWidth = 1;
+        for (let k = 0; k < 4; k++) {
+          const ang = (Math.PI / 4) + k * (Math.PI / 2);
+          radarCtx.beginPath();
+          radarCtx.moveTo(cx, cy);
+          radarCtx.lineTo(cx + Math.cos(ang) * radius, cy - Math.sin(ang) * radius);
+          radarCtx.stroke();
+        }
+        radarCtx.restore();
+
+        const axes = [
+          { angle: 0, label: "0° Ja", color: AXIS_COLORS[0], align: "left", base: "middle", dx: 10, dy: 0 },
+          { angle: Math.PI / 2, label: "90° Nein", color: AXIS_COLORS[1], align: "center", base: "bottom", dx: 0, dy: -9 },
+          { angle: Math.PI, label: "180° Weder", color: AXIS_COLORS[2], align: "right", base: "middle", dx: -10, dy: 0 },
+          { angle: 1.5 * Math.PI, label: "270° Alles", color: AXIS_COLORS[3], align: "center", base: "top", dx: 0, dy: 9 },
+        ];
+
+        axes.forEach((ax) => {
+          const xEnd = cx + Math.cos(ax.angle) * radius;
+          const yEnd = cy - Math.sin(ax.angle) * radius;
+          radarCtx.beginPath();
+          radarCtx.moveTo(cx, cy);
+          radarCtx.lineTo(xEnd, yEnd);
+          radarCtx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+          radarCtx.lineWidth = 1;
+          radarCtx.stroke();
+
+          radarCtx.beginPath();
+          radarCtx.arc(xEnd, yEnd, 2.8, 0, Math.PI * 2);
+          radarCtx.fillStyle = ax.color;
+          radarCtx.fill();
+
+          radarCtx.font = "500 10.5px 'JetBrains Mono', monospace";
+          radarCtx.fillStyle = ax.color;
+          radarCtx.textAlign = ax.align;
+          radarCtx.textBaseline = ax.base;
+          radarCtx.fillText(ax.label, xEnd + ax.dx, yEnd + ax.dy);
+        });
+
+        for (let i = 0; i < currentPhases.length; i++) {
+          const ph = currentPhases[i];
+          const rDot = radius * radialOffsets[i];
+          const px = cx + Math.cos(ph) * rDot;
+          const py = cy - Math.sin(ph) * rDot;
+          const sectorIdx = classifyAngleIndex(ph);
+
+          radarCtx.beginPath();
+          radarCtx.arc(px, py, 1.7, 0, Math.PI * 2);
+          radarCtx.fillStyle = AXIS_COLORS[sectorIdx];
+          radarCtx.globalAlpha = 0.55;
+          radarCtx.fill();
+        }
+        radarCtx.globalAlpha = 1.0;
+
+        if (isInitialized && currentR > 0.005) {
+          const vx = cx + Math.cos(currentMeanAngle) * radius * currentR;
+          const vy = cy - Math.sin(currentMeanAngle) * radius * currentR;
+          const vecColor = AXIS_COLORS[classifyAngleIndex(currentMeanAngle)];
+
+          radarCtx.beginPath();
+          radarCtx.moveTo(cx, cy);
+          radarCtx.lineTo(vx, vy);
+          radarCtx.strokeStyle = "#edf1f5";
+          radarCtx.lineWidth = 2.2;
+          radarCtx.stroke();
+
+          const headLen = 9;
+          const screenAngle = Math.atan2(vy - cy, vx - cx);
+          radarCtx.beginPath();
+          radarCtx.moveTo(vx, vy);
+          radarCtx.lineTo(
+            vx - headLen * Math.cos(screenAngle - 0.36),
+            vy - headLen * Math.sin(screenAngle - 0.36)
+          );
+          radarCtx.lineTo(
+            vx - headLen * Math.cos(screenAngle + 0.36),
+            vy - headLen * Math.sin(screenAngle + 0.36)
+          );
+          radarCtx.closePath();
+          radarCtx.fillStyle = vecColor;
+          radarCtx.fill();
+
+          radarCtx.beginPath();
+          radarCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          radarCtx.fillStyle = "#edf1f5";
+          radarCtx.fill();
+        } else {
+          radarCtx.beginPath();
+          radarCtx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          radarCtx.fillStyle = "rgba(255, 255, 255, 0.35)";
+          radarCtx.fill();
+        }
+
+        requestAnimationFrame(drawRadar);
+      }
+
+      // ============================================================
+      // TELEMETRIE- & SYNAPSEN-UPDATE
+      // ============================================================
+      function applyState(state, syncSliders = false) {
+        if (!state) return;
+        isInitialized = Boolean(state.initialized);
+        targetR = state.kuramoto_r || 0;
+        targetMeanAngle = state.mean_phase_rad || 0;
+        targetPhases = Array.isArray(state.neuron_phases_rad) ? state.neuron_phases_rad : [];
+
+        metaTurn.textContent = String(state.turn_count ?? 0);
+        metaVocab.textContent = `${state.vocab_size}${state.oov_count > 0 ? ` (+${state.oov_count})` : ""}`;
+        metaBuffer.textContent = String(state.memory_buffer_size ?? 0);
+
+        if (state.synapses) {
+          const syn = state.synapses;
+          const nFmt = Number(syn.num_neurons).toLocaleString("de-DE");
+          const effFmt = Number(syn.effective_synapses).toLocaleString("de-DE");
+          synapsePrimary.innerHTML = `${nFmt} Neuronen <span class="sep">|</span> ${effFmt} effektive Synapsen`;
+          if (syn.mode === "low_rank") {
+            const mio = (syn.active_basis_params / 1e6).toFixed(2).replace(".", ",");
+            synapseSecondary.textContent =
+              `${mio} Mio. aktive Rang-${syn.rank}-Basisparameter (U · Vᴴ · ${syn.compression_ratio}× Kompression)`;
+            deviceBadge.textContent = `low_rank r=${syn.rank} · ${state.device || "cpu"}`;
+          } else {
+            synapseSecondary.textContent = `Volle komplexe Kopplungsmatrix C ∈ ℂ^(N×N)`;
+            deviceBadge.textContent = `dense · ${state.device || "cpu"}`;
+          }
+        }
+
+        metricR.textContent = (state.kuramoto_r ?? 0).toFixed(3);
+        metricTheta.textContent = `${(state.mean_phase_deg ?? 0).toFixed(1)}°`;
+        metricEntropy.textContent = `${(state.phase_entropy_bits ?? 0).toFixed(2)} Bit`;
+        metricDelta.textContent = (state.convergence_delta_l2 ?? 0).toFixed(3);
+
+        radarDominantLabel.textContent = state.dominant_sector
+          ? state.dominant_sector.label
+          : "Urzustand";
+        coexistencePill.textContent = state.coexistence_state || "Keine Koexistenz";
+        coexistencePill.style.color = state.coexistence_state
+          ? "var(--axis-dialectic)"
+          : "var(--text-secondary)";
+
+        if (Array.isArray(state.sectors)) {
+          state.sectors.forEach((sec) => {
+            const pctEl = document.getElementById(`sec-pct-${sec.index}`);
+            const cosEl = document.getElementById(`sec-cos-${sec.index}`);
+            const barEl = document.getElementById(`sec-bar-${sec.index}`);
+            if (pctEl) pctEl.textContent = `${sec.pct.toFixed(1)}%`;
+            if (cosEl) cosEl.textContent = `cos ${sec.cos >= 0 ? "+" : ""}${sec.cos.toFixed(2)}`;
+            if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, sec.pct))}%`;
+          });
+        }
+
+        if (syncSliders && state.params) {
+          sliderSteps.value = String(state.steps ?? 12);
+          valSteps.textContent = String(state.steps ?? 12);
+
+          sliderA.value = state.params.a.mag.toFixed(2);
+          valA.textContent = state.params.a.mag.toFixed(3);
+
+          sliderB.value = state.params.b.mag.toFixed(3);
+          valB.textContent = state.params.b.mag.toFixed(3);
+
+          sliderC.value = state.params.c.mag.toFixed(3);
+          valC.textContent = state.params.c.mag.toFixed(3);
+
+          sliderD.value = state.params.d.mag.toFixed(2);
+          valD.textContent = state.params.d.mag.toFixed(3);
+        }
+      }
+
+      // ============================================================
+      // LLM-STREAMING (TYPEWRITER) & EINKLAPPBARES PHASEN-LOG
+      // ============================================================
+      function hideEmptyState() {
+        if (emptyState && emptyState.parentElement) {
+          emptyState.remove();
+        }
+      }
+
+      function streamTextIntoElement(el, fullText, onComplete) {
+        const words = fullText.split(/(\s+)/);
+        let idx = 0;
+        el.innerHTML = `<span class="streaming-caret"></span>`;
+
+        function tick() {
+          if (idx >= words.length) {
+            el.textContent = fullText;
+            if (onComplete) onComplete();
+            return;
+          }
+          const chunk = words.slice(0, idx + 2).join("");
+          idx += 2;
+          el.innerHTML = `${escapeHtml(chunk)}<span class="streaming-caret"></span>`;
+          chatFeed.scrollTop = chatFeed.scrollHeight;
+          setTimeout(tick, 22);
+        }
+        tick();
+      }
+
+      function appendUserMessage(text) {
+        hideEmptyState();
+        const row = document.createElement("div");
+        row.className = "msg-row user";
+        const bubble = document.createElement("div");
+        bubble.className = "msg-bubble user";
+        bubble.textContent = text;
+        row.appendChild(bubble);
+        chatFeed.appendChild(row);
+        chatFeed.scrollTop = chatFeed.scrollHeight;
+      }
+
+      function appendAssistantMessage(data) {
+        hideEmptyState();
+        const st = data.state;
+        const row = document.createElement("div");
+        row.className = "msg-row assistant";
+
+        const bubble = document.createElement("div");
+        bubble.className = "msg-bubble assistant";
+
+        const traj = Array.isArray(data.trajectory) ? data.trajectory : [];
+        const trajHtml = traj
+          .map(
+            (step, i) =>
+              `<span class="traj-step">${escapeHtml(step.display)}<span class="deg">${step.phase_deg.toFixed(0)}°</span></span>` +
+              (i < traj.length - 1 ? `<span class="traj-arrow">→</span>` : "")
+          )
+          .join("");
+
+        const sectorSummary = (st.sectors || [])
+          .map((s) => `${s.short}: ${s.pct.toFixed(1)}%`)
+          .join(" · ");
+
+        const oovSummary =
+          data.ingested_oov && data.ingested_oov.length > 0
+            ? `<div class="phase-log-row"><span class="phase-log-label">Neu gelernt (OOV):</span><span>${escapeHtml(data.ingested_oov.join(", "))}</span></div>`
+            : "";
+
+        bubble.innerHTML = `
+          <div class="assistant-top">
+            <span class="logic-badge ${escapeHtml(data.badge_key || "ja")}">
+              <span class="dot"></span>${escapeHtml(data.badge_label || "Affirmativ")}
+            </span>
+            <div class="assistant-top-tools">
+              <span class="coherence-mini">R <strong>${st.kuramoto_r.toFixed(3)}</strong> · ${data.latency_ms.toFixed(0)} ms</span>
+              <button type="button" class="btn-speak" ${hasTTS ? "" : "disabled"}>Vorlesen</button>
+            </div>
+          </div>
+          <div class="assistant-text"></div>
+          <div class="assistant-footer">
+            <div class="action-group">
+              <button type="button" class="btn-ghost btn-phase-log">Phasen-Log · θ̄ ${st.mean_phase_deg.toFixed(1)}° · ${traj.length} Schritte ▸</button>
+              <button type="button" class="btn-ghost btn-reinforce">Verstärken / Trainieren</button>
+              <button type="button" class="btn-ghost btn-toggle-drawer">Ziel ▾</button>
+            </div>
+            <span class="train-status"></span>
+          </div>
+          <div class="phase-log-drawer">
+            <div class="phase-log-row">
+              <span class="phase-log-label">Metakognition:</span>
+              <span>R = ${st.kuramoto_r.toFixed(3)} · θ̄ = ${st.mean_phase_deg.toFixed(1)}° · H_θ = ${st.phase_entropy_bits.toFixed(2)} Bit · ‖ΔZ‖₂ = ${st.convergence_delta_l2.toFixed(3)} · Intention: ${escapeHtml(data.intent || "reflection")}</span>
+            </div>
+            <div class="phase-log-row">
+              <span class="phase-log-label">Sektoren:</span>
+              <span>${escapeHtml(sectorSummary)}</span>
+            </div>
+            <div class="phase-log-row">
+              <span class="phase-log-label">Fokus-Trajektorie:</span>
+              <div class="traj-chain">${trajHtml}</div>
+            </div>
+            ${oovSummary}
+          </div>
+          <div class="train-drawer">
+            <div class="train-drawer-row">
+              <button type="button" class="quad-btn" data-quad="0">→ 0° Ja</button>
+              <button type="button" class="quad-btn" data-quad="1">→ 90° Nein</button>
+              <button type="button" class="quad-btn" data-quad="2">→ 180° Weder-Noch</button>
+              <button type="button" class="quad-btn" data-quad="3">→ 270° Alles</button>
+            </div>
+            <div class="train-drawer-row">
+              <input type="text" class="train-input" placeholder="Oder Zielkonzepte eingeben (z. B. synthese klarheit)…" />
+              <button type="button" class="btn-ghost btn-train-custom">Trainieren (Replay)</button>
+            </div>
+          </div>
+        `;
+
+        const textEl = bubble.querySelector(".assistant-text");
+        const speakBtn = bubble.querySelector(".btn-speak");
+        const phaseLogBtn = bubble.querySelector(".btn-phase-log");
+        const phaseLogDrawer = bubble.querySelector(".phase-log-drawer");
+        const reinforceBtn = bubble.querySelector(".btn-reinforce");
+        const toggleDrawerBtn = bubble.querySelector(".btn-toggle-drawer");
+        const trainDrawer = bubble.querySelector(".train-drawer");
+        const statusEl = bubble.querySelector(".train-status");
+        const customInput = bubble.querySelector(".train-input");
+        const customBtn = bubble.querySelector(".btn-train-custom");
+        const quadBtns = bubble.querySelectorAll(".quad-btn");
+
+        speakBtn.addEventListener("click", () => speakText(data.reply, speakBtn));
+
+        phaseLogBtn.addEventListener("click", () => {
+          const opened = phaseLogDrawer.classList.toggle("open");
+          phaseLogBtn.textContent = opened
+            ? `Phasen-Log · θ̄ ${st.mean_phase_deg.toFixed(1)}° · ${traj.length} Schritte ▾`
+            : `Phasen-Log · θ̄ ${st.mean_phase_deg.toFixed(1)}° · ${traj.length} Schritte ▸`;
+        });
+
+        async function runTrain(payload, triggerBtn) {
+          if (triggerBtn) triggerBtn.disabled = true;
+          statusEl.textContent = "Trainiere (Replay)…";
+          try {
+            const resp = await fetch("/api/train", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ message_id: data.message_id, ...payload }),
+            });
+            if (!resp.ok) {
+              const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+              throw new Error(err.detail || "Trainingsfehler");
+            }
+            const res = await resp.json();
+            applyState(res.state, false);
+            statusEl.textContent =
+              `✓ Verstärkt · Cos ${res.target_alignment.toFixed(3)} · Anker ${res.memory_buffer_size}`;
+          } catch (err) {
+            statusEl.textContent = `Fehler: ${err.message}`;
+          } finally {
+            if (triggerBtn) triggerBtn.disabled = false;
+          }
+        }
+
+        reinforceBtn.addEventListener("click", () => runTrain({}, reinforceBtn));
+        toggleDrawerBtn.addEventListener("click", () => trainDrawer.classList.toggle("open"));
+        quadBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const q = parseInt(btn.getAttribute("data-quad"), 10);
+            runTrain({ target_quadrant: q }, btn);
+          });
+        });
+        customBtn.addEventListener("click", () => {
+          const val = customInput.value.trim();
+          if (!val) return;
+          runTrain({ target_text: val }, customBtn);
+        });
+
+        row.appendChild(bubble);
+        chatFeed.appendChild(row);
+        chatFeed.scrollTop = chatFeed.scrollHeight;
+
+        // Flüssiger Typewriter-Effekt für die natürliche deutsche Antwort
+        streamTextIntoElement(textEl, data.reply, () => {
+          if (autoSpeak && hasTTS) {
+            speakText(data.reply, speakBtn);
+          }
+        });
+      }
+
+      async function sendMessage(text) {
+        const clean = text.trim();
+        if (!clean) return;
+        stopSpeaking();
+        appendUserMessage(clean);
+        chatInput.value = "";
+        chatInput.style.height = "auto";
+        sendBtn.disabled = true;
+
+        try {
+          const resp = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: clean,
+              steps: parseInt(sliderSteps.value, 10),
+            }),
+          });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+            throw new Error(err.detail || "Chat-Fehler");
+          }
+          const data = await resp.json();
+          applyState(data.state, false);
+          appendAssistantMessage(data);
+        } catch (err) {
+          const errRow = document.createElement("div");
+          errRow.className = "msg-row assistant";
+          errRow.innerHTML = `<div class="msg-bubble assistant"><div class="assistant-text">Fehler: ${escapeHtml(err.message)}</div></div>`;
+          chatFeed.appendChild(errRow);
+        } finally {
+          sendBtn.disabled = false;
+          chatInput.focus();
+        }
+      }
+
+      // ============================================================
+      // EVENT-HANDLER
+      // ============================================================
+      chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        sendMessage(chatInput.value);
+      });
+
+      chatInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage(chatInput.value);
+        }
+      });
+
+      chatInput.addEventListener("input", () => {
+        chatInput.style.height = "auto";
+        chatInput.style.height = `${Math.min(120, chatInput.scrollHeight)}px`;
+      });
+
+      document.querySelectorAll(".starter-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const prompt = chip.getAttribute("data-prompt");
+          if (prompt) sendMessage(prompt);
+        });
+      });
+
+      let paramTimer = null;
+      function scheduleParamSync() {
+        valSteps.textContent = sliderSteps.value;
+        valA.textContent = parseFloat(sliderA.value).toFixed(3);
+        valB.textContent = parseFloat(sliderB.value).toFixed(3);
+        valC.textContent = parseFloat(sliderC.value).toFixed(3);
+        valD.textContent = parseFloat(sliderD.value).toFixed(3);
+        paramSyncStatus.textContent = "Synchronisiere…";
+
+        clearTimeout(paramTimer);
+        paramTimer = setTimeout(async () => {
+          try {
+            const resp = await fetch("/api/params", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                steps: parseInt(sliderSteps.value, 10),
+                a: parseFloat(sliderA.value),
+                b: parseFloat(sliderB.value),
+                c: parseFloat(sliderC.value),
+                d: parseFloat(sliderD.value),
+                restep: isInitialized,
+              }),
+            });
+            if (resp.ok) {
+              const res = await resp.json();
+              applyState(res.state, false);
+              paramSyncStatus.textContent = "Aktiv";
+            }
+          } catch {
+            paramSyncStatus.textContent = "Offline";
+          }
+        }, 120);
+      }
+
+      [sliderSteps, sliderA, sliderB, sliderC, sliderD].forEach((el) => {
+        el.addEventListener("input", scheduleParamSync);
+      });
+
+      resetBtn.addEventListener("click", async () => {
+        stopSpeaking();
+        resetBtn.disabled = true;
+        try {
+          const resp = await fetch("/api/reset", { method: "POST" });
+          if (resp.ok) {
+            const res = await resp.json();
+            applyState(res.state, true);
+            const note = document.createElement("div");
+            note.className = "msg-row assistant";
+            note.innerHTML = `<div class="msg-bubble assistant"><div class="assistant-text">Der rekursive Gesprächszustand wurde auf den Urzustand Z<sub>−1</sub> = 0 zurückgesetzt. Gelernte Replay-Anker bleiben erhalten.</div></div>`;
+            hideEmptyState();
+            chatFeed.appendChild(note);
+            chatFeed.scrollTop = chatFeed.scrollHeight;
+          }
+        } finally {
+          resetBtn.disabled = false;
+        }
+      });
+
+      async function init() {
+        resizeRadar();
+        window.addEventListener("resize", resizeRadar);
+        requestAnimationFrame(drawRadar);
+
+        try {
+          const resp = await fetch("/api/state");
+          if (resp.ok) {
+            const st = await resp.json();
+            applyState(st, true);
+          }
+        } catch {
+          paramSyncStatus.textContent = "Server nicht erreichbar";
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

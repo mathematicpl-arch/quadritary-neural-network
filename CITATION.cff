@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+title: "Quadritary Neural Network (QNN) — Hybrid Phase-Resonance Engine"
+message: "If you use this software or its underlying architecture in your research, please cite it using these metadata."
+type: software
+authors:
+  - family-names: "Luedtke"
+    given-names: "Philipp"
+    orcid: "https://orcid.org/0009-0006-8647-8508"
+repository-code: "https://github.com/mathematicpl-arch/quadritary-neural-network"
+abstract: "An independent, arbitrarily scalable neural network architecture based on fractal and recursive phase-oscillator dynamics on S1 (Kuramoto synchronization) with four strict quadrity logic sectors (Yes, No, Neither-Nor, All-at-once), capable of operating standalone or scaling into native Phase-Resonance LLMs as well as optional hybrid rendering."
+keywords:
+  - "quadritary-neural-network"
+  - "oscillatory-neural-networks"
+  - "kuramoto-model"
+  - "quadrity"
+  - "local-llm"
+  - "phase-synchronization"
+license: PolyForm-Noncommercial-1.0.0
+version: "1.0.0"
+date-released: "2026-12-15"
+references:
+  - type: article
+    title: "Integrative Theory of Science (ITS)"
+    authors:
+      - family-names: "Luedtke"
+        given-names: "Philipp"
+        orcid: "https://orcid.org/0009-0006-8647-8508"
+    doi: "10.5281/zenodo.23837020"
+  - type: article
+    title: "Quadrity and Ontology"
+    authors:
+      - family-names: "Luedtke"
+        given-names: "Philipp"
+        orcid: "https://orcid.org/0009-0006-8647-8508"
+    doi: "10.5281/zenodo.23862279"

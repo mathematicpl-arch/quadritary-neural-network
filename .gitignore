@@ -1,32 +1,63 @@
-# QNN-Laufzeitdaten & persistiertes Langzeitgedächtnis
-qnn_brain_state.pt
+# =============================================================================
+# 1. QNN-Laufzeitartefakte & Persistenz (Root-Ebene & rekursiv)
+# =============================================================================
+/qnn_brain_state.pt
+/qnn_brain_state.pt.tmp
 *.pt
 *.pth
-*.log
+*.bak
+*.tmp
 
-# Lokale LLM-Gewichte & Modell-Ordner
-*.gguf
-*.bin
-*.safetensors
-models/
+# =============================================================================
+# 2. Dokumentations- & Medien-Relation (/docs)
+#    Markdown-Dateien (ARCHITECTURE.md, CONTRIBUTING.md) bleiben getrackt;
+#    lokale Analyse-Grafiken werden gezielt ausgeschlossen.
+# =============================================================================
+/docs/optimale Parameter Relation.png
+# Falls künftig alle lokalen PNGs in /docs ignoriert werden sollen:
+# /docs/*.png
 
-# Python-Umgebung & Bytecode
+# =============================================================================
+# 3. Temporäre Benchmark- & Debug-Skripte
+# =============================================================================
+debug_*.py
+qnn_benchmark_report.json
+qnn_benchmark_report.md
+
+# =============================================================================
+# 4. Python-Bytecode & Virtuelle Umgebungen
+# =============================================================================
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+.Python
+build/
+dist/
 .venv/
 venv/
 env/
-.pytest_cache/
+ENV/
 
-# Umgebungsvariablen & Geheimnisse
+# =============================================================================
+# 5. Umgebungsvariablen & Lokale Konfiguration
+# =============================================================================
 .env
-.env.local
+.env.*
+!.env.example
 
-# IDE- & Betriebssystem-Artefakte (Windows & Linux)
+# =============================================================================
+# 6. Git-Sicherheit, IDEs & Betriebssystem (Windows / macOS / Linux)
+#    (.git/ wird von Git nativ verwaltet; .gitignore & .gitattributes bleiben aktiv)
+# =============================================================================
+*.orig
+*.rej
 .vscode/
 .idea/
+.spyderproject
+.spyproject/
 *.swp
+*.swo
 Thumbs.db
-Desktop.ini
+desktop.ini
 .DS_Store

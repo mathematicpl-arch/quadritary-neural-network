@@ -28,6 +28,7 @@ import asyncio
 import hashlib
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -43,7 +44,8 @@ from typing import Any, Deque, Dict, List, Optional, Sequence, Tuple
 import torch
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from qnn_end_to_end import (
@@ -66,13 +68,32 @@ from qnn_end_to_end import (
 # Konstanten, Stoppwort-Sperre & 320-Begriffe-Semantiklexikon
 # =============================================================================
 
+BASE_DIR: Path = Path(__file__).resolve().parent
+STATIC_DIR: Path = BASE_DIR / "static"
 NUM_NEURONS: int = 10_000
 EFFECTIVE_SYNAPSES: int = NUM_NEURONS * NUM_NEURONS  # 100.000.000 effektive Synapsen
 RADAR_SAMPLE_COUNT: int = 500
 MAX_DYNAMIC_VOCAB: int = 600
 BRAIN_STATE_FILENAME: str = "qnn_brain_state.pt"
 BRAIN_STATE_VERSION: str = "3.0"
-DEFAULT_LMSTUDIO_BASE_URL: str = "http://127.0.0.1:1234/v1"
+
+
+def _parse_env_port(env_var: str, default: int = 8000) -> int:
+    raw = os.environ.get(env_var, "").strip()
+    if not raw:
+        return default
+    try:
+        port = int(raw)
+        return port if 1 <= port <= 65535 else default
+    except ValueError:
+        return default
+
+
+DEFAULT_QNN_PORT: int = _parse_env_port("QNN_PORT", 8000)
+DEFAULT_LMSTUDIO_BASE_URL: str = (
+    os.environ.get("LLM_BASE_URL", "http://127.0.0.1:1234/v1").strip()
+    or "http://127.0.0.1:1234/v1"
+)
 
 # Strikte deutsche Funktions- und Füllwort-Sperre (OOV-Lernen & Konzeptauswahl)
 GERMAN_STOPWORDS: frozenset[str] = frozenset(
@@ -488,7 +509,7 @@ class QuadritaryLanguageGenerator:
         """Erzeugt 2 bis 4 klare, direkt auf Fragetyp und Phasenzustand abgestimmte Sätze."""
         intent = self._detect_intent(user_message, z_msg)
         keywords = self._extract_user_keywords(user_message, max_kw=2)
-        num_steps = 4 if (decoded.coexistence_state or decoded.phase_entropy_bits >= 3.10) else 3
+        num_steps = 4 if decoded.phase_entropy_bits >= 3.10 else 3
         trajectory = self.extract_focus_trajectory(
             dyn.z_final, dyn.z_prev, num_steps=num_steps, apply_recent_refractory=True
         )
@@ -497,19 +518,15 @@ class QuadritaryLanguageGenerator:
         self.recent_turns.append([item["token"] for item in trajectory])
 
         dom_idx = decoded.dominant_sector_index
-        coex = decoded.coexistence_state
         r_val = decoded.kuramoto_r
         theta_deg = decoded.mean_phase_deg
 
-        if coex and ("Dialektische Spannung" in coex or "Polarität" in coex):
-            badge_label, badge_key = "Dialektische Spannung", "dialectic"
-        else:
-            badge_label, badge_key = {
-                0: ("Affirmativ", "ja"),
-                1: ("Negation", "nein"),
-                2: ("Weder-Noch", "ambiv"),
-                3: ("Alles-auf-einmal", "holo"),
-            }[dom_idx]
+        badge_label, badge_key = {
+            0: ("Ja", "ja"),
+            1: ("Nein", "nein"),
+            2: ("Weder-Noch", "ambiv"),
+            3: ("Alles-auf-einmal", "holo"),
+        }[dom_idx]
 
         seed_i = int(abs(theta_deg * 19.0 + r_val * 991.0 + turn_count * 37.0))
 
@@ -532,24 +549,7 @@ class QuadritaryLanguageGenerator:
         sentences: List[str] = []
 
         # Satz 1: Direkte, klare Stellungnahme passend zu Intention & Logik-Sektor
-        if coex:
-            if intent == "question":
-                s1 = self._pick(
-                    [
-                        f"Bei {topic} ziehe ich bewusst keine einseitige Linie, weil hier Zustimmung und Einwand gleichzeitig tragen.",
-                        f"Deine Frage nach {topic} lässt sich nicht auf ein schlichtes Ja oder Nein verkürzen – beide Seiten bleiben wirksam.",
-                    ],
-                    seed_i,
-                )
-            else:
-                s1 = self._pick(
-                    [
-                        f"In deinem Gedanken zu {topic} prallen zwei reale Kräfte aufeinander, die sich gegenseitig schärfen statt auszulöschen.",
-                        f"Ich spüre bei {topic} eine klare Spannung zwischen Zustimmung und Vorbehalt.",
-                    ],
-                    seed_i,
-                )
-        elif dom_idx == 0:  # Affirmativ
+        if dom_idx == 0:  # Ja
             if intent == "question":
                 s1 = self._pick(
                     [
@@ -628,15 +628,7 @@ class QuadritaryLanguageGenerator:
         sentences.append(s1)
 
         # Satz 2: Konkrete inhaltliche Verknüpfung über Fokus 1 & Fokus 2
-        if coex:
-            s2 = self._pick(
-                [
-                    f"Während {c1_nom} den einen Pol trägt, bringt {c2_nom} das nötige Gegengewicht ein.",
-                    f"Zwischen {c1_dat} und {c2_dat} zeigt sich, warum beide Perspektiven im Gespräch bleiben müssen.",
-                ],
-                seed_i + 3,
-            )
-        elif dom_idx == 1:
+        if dom_idx == 1:
             s2 = self._pick(
                 [
                     f"Im Kern treffen hier {c1_nom} und {c2_nom} aufeinander und legen die Schwachstelle offen.",
@@ -901,7 +893,6 @@ class LMStudioBridge:
         stance_rule = self.LOGIC_STANCE_DIRECTIVES.get(
             dom_idx, self.LOGIC_STANCE_DIRECTIVES[0]
         )
-        coex = decoded.coexistence_state
         wm = state_payload["working_memory"]
         ltm = state_payload["long_term_memory"]
 
@@ -913,12 +904,6 @@ class LMStudioBridge:
             for c in ltm.get("top_concepts", [])[:6]
         ]
 
-        coex_line = (
-            f"- Aktive dialektische Spannung / Koexistenz: {coex} "
-            f"(halte beide Pole spürbar präsent, ohne einen einfach wegzudiskutieren)."
-            if coex
-            else "- Keine überlagerte dialektische Spannung: klare Ausrichtung auf die dominante Logik-Achse."
-        )
         oov_line = (
             f"- Neu gelernte Begriffe aus dieser Nachricht: {', '.join(ingested_oov)} "
             f"(beziehe sie bei Bedarf natürlich mit ein)."
@@ -933,7 +918,7 @@ class LMStudioBridge:
             "wurde soeben mathematisch berechnet und ist für deine Antwort verbindlich:\n\n"
             f"1. DOMINANTER LOGIK-MODUS (STRIKT EINHALTEN):\n"
             f"   {stance_rule}\n"
-            f"   {coex_line}\n\n"
+            f"   - Bleibe strikt auf diesem einen quadritären Sektor (Ja / Nein / Weder-Noch / Alles-auf-einmal).\n\n"
             f"2. KOHÄRENZ- & METAKOGNITIONS-PARAMETER:\n"
             f"   - Kuramoto-Kohärenz R: {state_payload['kuramoto_r']:.3f} "
             f"(je höher R, desto eindeutiger und entschiedener deine Sprache; je niedriger R, desto differenzierter/tastender)\n"
@@ -1114,9 +1099,9 @@ class QNNChatSession:
         self.device: torch.device = get_device()
         self.dtype: torch.dtype = torch.complex64
         self.brain_state_path: Path = (
-            brain_state_path
+            Path(brain_state_path)
             if brain_state_path is not None
-            else Path(__file__).resolve().parent / BRAIN_STATE_FILENAME
+            else BASE_DIR / BRAIN_STATE_FILENAME
         )
 
         # 1. Basis-Lexikon & Encoder
@@ -2099,8 +2084,8 @@ class QNNChatSession:
              trainer.train_step(..., use_replay=True) in U, V und memory_buffer.
           4. Speichert automatisch in `qnn_brain_state.pt` und liefert Traum-Reflexion.
         """
+        t0 = time.perf_counter()
         with self.lock:
-            t0 = time.perf_counter()
             ltm_before = self._compute_long_term_memory_metrics()["intensity_pct"]
 
             # 1. Ausgangszustand aus Arbeitsgedächtnis Z_n (oder letztem Anker falls leer)
@@ -2161,6 +2146,7 @@ class QNNChatSession:
 
             # Festigkeit der geträumten & verknüpften Konzepte deutlich erhöhen
             self.dream_count += 1
+            dream_count_snap = self.dream_count
             for rank_i, item in enumerate(dream_concepts):
                 tok = item["token"]
                 if tok not in GERMAN_STOPWORDS:
@@ -2187,57 +2173,62 @@ class QNNChatSession:
 
             state_payload = self.get_state_payload()
             ltm_after = state_payload["long_term_memory"]["intensity_pct"]
+            top_ltm_concepts = list(state_payload["long_term_memory"]["top_concepts"])
 
-            # Traum-Reflexion über LM Studio (falls im Hybrid-Modus verbunden), sonst QNN-Nativ
+            # Nativen Fallback-Text vorbereiten
             reflection = self.language_generator.synthesize_dream_reflection(
                 dream_concepts=dream_concepts,
                 dominant_label=dec_dream.dominant_sector_label,
                 ltm_before=ltm_before,
                 ltm_after=ltm_after,
             )
-            reply_source = "QNN-Nativ"
-            reply_source_key = "qnn_native"
-            used_model: Optional[str] = None
+            hybrid_enabled = self.lmstudio.hybrid_enabled
 
-            if self.lmstudio.hybrid_enabled:
-                lm_dream, lm_model = self.lmstudio.generate_dream_reflection(
-                    dream_concepts=dream_concepts,
-                    dominant_label=dec_dream.dominant_sector_label,
-                    kuramoto_r=dec_dream.kuramoto_r,
-                    mean_phase_deg=dec_dream.mean_phase_deg,
-                    ltm_before=ltm_before,
-                    ltm_after=ltm_after,
-                    top_ltm_concepts=state_payload["long_term_memory"]["top_concepts"],
-                )
-                if lm_dream and lm_model:
-                    reflection = lm_dream
-                    reply_source = f"LM Studio ({lm_model})"
-                    reply_source_key = "lmstudio"
-                    used_model = lm_model
-                state_payload["lmstudio"] = self.lmstudio.get_cached_status()
+        # Traum-Reflexion über LM Studio zwingend außerhalb von self.lock,
+        # damit Live-Telemetrie (/api/state) und Abbruch/Reset nicht blockieren
+        reply_source = "QNN-Nativ"
+        reply_source_key = "qnn_native"
+        used_model: Optional[str] = None
 
-            latency_ms = (time.perf_counter() - t0) * 1000.0
+        if hybrid_enabled:
+            lm_dream, lm_model = self.lmstudio.generate_dream_reflection(
+                dream_concepts=dream_concepts,
+                dominant_label=dec_dream.dominant_sector_label,
+                kuramoto_r=dec_dream.kuramoto_r,
+                mean_phase_deg=dec_dream.mean_phase_deg,
+                ltm_before=ltm_before,
+                ltm_after=ltm_after,
+                top_ltm_concepts=top_ltm_concepts,
+            )
+            if lm_dream and lm_model:
+                reflection = lm_dream
+                reply_source = f"LM Studio ({lm_model})"
+                reply_source_key = "lmstudio"
+                used_model = lm_model
+            state_payload["lmstudio"] = self.lmstudio.get_cached_status()
 
-            return {
-                "status": "dream_consolidated",
-                "dream_count": self.dream_count,
-                "dream_steps": dream_steps,
-                "noise_sigma_rad": sigma_rad,
-                "reflection": reflection,
-                "reply_source": reply_source,
-                "reply_source_key": reply_source_key,
-                "lmstudio_model": used_model,
-                "badge_label": "Traum-Konsolidierung",
-                "badge_key": "dream",
-                "dream_concepts": dream_concepts,
-                "ltm_before_pct": ltm_before,
-                "ltm_after_pct": ltm_after,
-                "mean_phase_error_rad": round(phase_err, 4),
-                "target_alignment": round(alignment, 4),
-                "latency_ms": round(latency_ms, 2),
-                "saved_brain_state": str(saved_path.name),
-                "state": state_payload,
-            }
+        latency_ms = (time.perf_counter() - t0) * 1000.0
+
+        return {
+            "status": "dream_consolidated",
+            "dream_count": dream_count_snap,
+            "dream_steps": dream_steps,
+            "noise_sigma_rad": sigma_rad,
+            "reflection": reflection,
+            "reply_source": reply_source,
+            "reply_source_key": reply_source_key,
+            "lmstudio_model": used_model,
+            "badge_label": "Traum-Konsolidierung",
+            "badge_key": "dream",
+            "dream_concepts": dream_concepts,
+            "ltm_before_pct": ltm_before,
+            "ltm_after_pct": ltm_after,
+            "mean_phase_error_rad": round(phase_err, 4),
+            "target_alignment": round(alignment, 4),
+            "latency_ms": round(latency_ms, 2),
+            "saved_brain_state": str(saved_path.name),
+            "state": state_payload,
+        }
 
     @torch.no_grad()
     def get_state_payload(self) -> Dict[str, Any]:
@@ -2356,7 +2347,7 @@ class QNNChatSession:
                     "short": QUADRITARY_SHORT_LABELS[dec.dominant_sector_index],
                     "label": dec.dominant_sector_label,
                 },
-                "coexistence_state": dec.coexistence_state,
+                "coexistence_state": None,
                 "sectors": [
                     {
                         "index": q,
@@ -2410,8 +2401,6 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
       --axis-ambiv-soft: rgba(226, 179, 64, 0.14);
       --axis-holo: #38bdf8;
       --axis-holo-soft: rgba(56, 189, 248, 0.14);
-      --axis-dialectic: #f59e0b;
-      --axis-dialectic-soft: rgba(245, 158, 11, 0.15);
       --axis-dream: #60a5fa;
       --axis-dream-soft: rgba(96, 165, 250, 0.15);
 
@@ -2628,7 +2617,6 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
     .logic-badge.nein { background: var(--axis-nein-soft); color: var(--axis-nein); }
     .logic-badge.ambiv { background: var(--axis-ambiv-soft); color: var(--axis-ambiv); }
     .logic-badge.holo { background: var(--axis-holo-soft); color: var(--axis-holo); }
-    .logic-badge.dialectic { background: var(--axis-dialectic-soft); color: var(--axis-dialectic); }
     .logic-badge.dream { background: var(--axis-dream-soft); color: var(--axis-dream); }
 
     .assistant-top-tools { display: flex; align-items: center; gap: 8px; }
@@ -3414,8 +3402,8 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
             <button type="button" class="starter-chip" data-prompt="Warum sind Wahrheit, Klarheit und Vertrauen so wichtig für gute Entscheidungen?">Zustimmung · Wahrheit &amp; Vertrauen</button>
             <button type="button" class="starter-chip" data-prompt="Nein, dieser Plan hat einen ernsten Widerspruch, zu viel Risiko und klare Grenzen.">Widerspruch · Risiko &amp; Grenze</button>
             <button type="button" class="starter-chip" data-prompt="Ist ein Paradoxon in der Schwebe eher Ambivalenz, Offenheit oder Ungewissheit?">Ambivalenz · Paradoxon</button>
-            <button type="button" class="starter-chip" data-prompt="Wie verbinden sich Mensch, Sprache, Synthese und Bewusstsein zu einer Ganzheit?">Holistisch · Bewusstsein</button>
-            <button type="button" class="starter-chip" data-prompt="Einerseits spüre ich Hoffnung und Klarheit, andererseits auch Zweifel und Kritik.">Dialektik · Hoffnung vs. Zweifel</button>
+            <button type="button" class="starter-chip" data-prompt="Wie verbinden sich Mensch, Sprache, Synthese und Bewusstsein zu einer Ganzheit?">Alles-auf-einmal · Bewusstsein</button>
+            <button type="button" class="starter-chip" data-prompt="Einerseits spüre ich Hoffnung und Klarheit, andererseits auch Zweifel und Kritik.">Weder-Noch · Hoffnung &amp; Zweifel</button>
           </div>
         </div>
       </div>
@@ -4065,8 +4053,9 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         }
 
         radarDominantLabel.textContent = state.dominant_sector ? state.dominant_sector.label : "Ruhezustand";
-        coexistencePill.textContent = state.coexistence_state || "Klar ausgerichtet";
-        coexistencePill.style.color = state.coexistence_state ? "var(--axis-dialectic)" : "var(--text-secondary)";
+        const domIdx = state.dominant_sector ? state.dominant_sector.index : -1;
+        coexistencePill.textContent = domIdx >= 0 ? state.dominant_sector.short : "Ausgeglichen";
+        coexistencePill.style.color = domIdx >= 0 && AXIS_COLORS[domIdx] ? AXIS_COLORS[domIdx] : "var(--text-secondary)";
 
         if (Array.isArray(state.sectors)) {
           state.sectors.forEach((sec) => {
@@ -4817,9 +4806,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
 
 @app.get("/", response_class=HTMLResponse)
-async def serve_index() -> HTMLResponse:
+async def serve_index() -> Response:
+    index_file = STATIC_DIR / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file, media_type="text/html; charset=utf-8")
     return HTMLResponse(content=FRONTEND_HTML)
 
 
@@ -4834,14 +4829,17 @@ async def api_lmstudio_status(
 ) -> Dict[str, Any]:
     sess = get_session()
     if base_url is not None and base_url.strip():
-        return sess.lmstudio.set_config(base_url=base_url, recheck=True)
-    return sess.lmstudio.check_status(timeout=1.5)
+        return await asyncio.to_thread(
+            sess.lmstudio.set_config, base_url=base_url, recheck=True
+        )
+    return await asyncio.to_thread(sess.lmstudio.check_status, timeout=1.5)
 
 
 @app.post("/api/lmstudio/config")
 async def api_lmstudio_config(req: LMStudioConfigRequest) -> Dict[str, Any]:
     sess = get_session()
-    status = sess.lmstudio.set_config(
+    status = await asyncio.to_thread(
+        sess.lmstudio.set_config,
         base_url=req.base_url,
         hybrid_enabled=req.hybrid_enabled,
         recheck=True,
@@ -4883,7 +4881,8 @@ async def api_train(req: TrainRequest) -> Dict[str, Any]:
 @app.post("/api/dream")
 async def api_dream(req: Optional[DreamRequest] = None) -> Dict[str, Any]:
     cfg = req or DreamRequest()
-    return get_session().dream_consolidate(
+    return await asyncio.to_thread(
+        get_session().dream_consolidate,
         sigma_rad=cfg.sigma_rad,
         dream_steps=cfg.dream_steps,
     )
@@ -4919,5 +4918,5 @@ async def api_params(req: ParamsRequest) -> Dict[str, Any]:
 
 
 if __name__ == "__main__":
-    print("Starte QNN Hybrid-Sprachdialog-Server auf http://localhost:8000 ...")
-    uvicorn.run("qnn_chat_server:app", host="0.0.0.0", port=8000, reload=False)
+    print(f"Starte QNN Hybrid-Sprachdialog-Server auf http://localhost:{DEFAULT_QNN_PORT} ...")
+    uvicorn.run(app, host="0.0.0.0", port=DEFAULT_QNN_PORT, reload=False)

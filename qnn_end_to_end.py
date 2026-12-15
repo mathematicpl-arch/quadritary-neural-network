@@ -51,22 +51,29 @@ CARDINAL_ANGLES_RAD: Tuple[float, float, float, float] = (
     1.5 * math.pi,
 )
 
-COEXISTENCE_DESCRIPTIONS: Dict[Tuple[int, int], str] = {
-    (0, 1): "Dialektische Spannung (Ja <-> Nein)",
-    (0, 2): "Parakonsistente Polarität (Ja <-> Weder-Noch)",
-    (0, 3): "Synthetische Affirmation (Ja <-> Alles-auf-einmal)",
-    (1, 2): "Kritische Skepsis (Nein <-> Weder-Noch)",
-    (1, 3): "Antinomische Auflösung (Nein <-> Alles-auf-einmal)",
-    (2, 3): "Meta-Transzendenz (Weder-Noch <-> Alles-auf-einmal)",
-}
-
 EPS: float = 1e-8
 
 
 def get_device(prefer_cuda: bool = True) -> torch.device:
-    """Automatische Erkennung von CUDA oder CPU."""
+    """
+    Automatische Erkennung von CUDA oder MPS mit sicherem Fallback auf CPU,
+    falls keine kompatible GPU bzw. keine komplexe Tensor-Unterstützung verfügbar ist.
+    """
     if prefer_cuda and torch.cuda.is_available():
-        return torch.device("cuda")
+        try:
+            dev = torch.device("cuda")
+            _ = torch.zeros(1, dtype=torch.complex64, device=dev)
+            return dev
+        except Exception:
+            pass
+    mps_backend = getattr(torch.backends, "mps", None)
+    if prefer_cuda and mps_backend is not None and mps_backend.is_available():
+        try:
+            dev = torch.device("mps")
+            _ = torch.zeros(1, dtype=torch.complex64, device=dev)
+            return dev
+        except Exception:
+            pass
     return torch.device("cpu")
 
 
@@ -1008,30 +1015,10 @@ class PhaseToSemanticsDecoder:
             for q in range(4)
         }
 
-        # Sortierung der Sektoren nach Besetzung
+        # Sortierung der Sektoren nach Besetzung (strikt 4 reine quadritäre Sektoren)
         sorted_indices = torch.argsort(sector_fracs, descending=True).tolist()
         dom_idx = sorted_indices[0]
-        sec_idx = sorted_indices[1]
-        dom_frac = float(sector_fracs[dom_idx].item())
-        sec_frac = float(sector_fracs[sec_idx].item())
-
         coexistence_state: Optional[str] = None
-        active_strong = [q for q in sorted_indices if float(sector_fracs[q].item()) >= 0.18]
-        if len(active_strong) >= 3 and dom_frac < 0.45:
-            coexistence_state = (
-                "Multivalente Überlagerung ("
-                + " / ".join(QUADRITARY_SHORT_LABELS[q] for q in active_strong)
-                + ")"
-            )
-        elif (
-            sec_frac >= self.coexistence_threshold
-            and (sec_frac / max(dom_frac, EPS)) >= self.coexistence_ratio_threshold
-        ):
-            pair_key = (min(dom_idx, sec_idx), max(dom_idx, sec_idx))
-            coexistence_state = COEXISTENCE_DESCRIPTIONS.get(
-                pair_key,
-                f"Koexistenz ({QUADRITARY_SHORT_LABELS[dom_idx]} <-> {QUADRITARY_SHORT_LABELS[sec_idx]})",
-            )
 
         # ------------------------------------------------------------------
         # Ebene 2: Metakognitiver Kohärenz- & Spannungs-Index
@@ -1403,7 +1390,7 @@ def main() -> None:
             "ja wahrheit klarheit und aufbau",
         ),
         (
-            "TEST-PROMPT 2 — Dialektische Spannung (Koexistenz von Ja & Nein)",
+            "TEST-PROMPT 2 — Kontrastierender Impuls (Ja & Nein Überlagerung)",
             "ja wahrheit aber auch nein widerspruch zweifel",
         ),
     ]

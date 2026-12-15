@@ -3,6 +3,8 @@
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/Code%20License-PolyForm%20Noncommercial%201.0.0-blue.svg)](LICENSE)
 [![Docs License: CC BY-NC 4.0](https://img.shields.io/badge/Docs%20License-CC%20BY--NC%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc/4.0/)
 [![ORCID](https://img.shields.io/badge/ORCID-0009--0006--8647--8508-A6CE39.svg)](https://orcid.org/0009-0006-8647-8508)
+[![Software DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25229188.svg)](https://doi.org/10.5281/zenodo.25229188)
+[![Whitepaper DOI](https://zenodo.org/badge/DOI/<WHITEPAPER-DOI>.svg)](https://doi.org/10.5281/zenodo.<WHITEPAPER-ID>)
 
 **Quadritary Neural Network (QNN)** is an independent neural network architecture built on **fractal and recursive mathematics** and coupled phase-oscillator dynamics on the unit circle $S^1$. Instead of relying on static feedforward weight matrices and quadratic attention, the QNN implements its own stateful neural logic: real-time Kuramoto phase synchronization, $O(1)$ long-term memory compression, and strict four-valued logical classification.
 

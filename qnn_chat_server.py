@@ -77,6 +77,20 @@ MAX_DYNAMIC_VOCAB: int = 600
 BRAIN_STATE_FILENAME: str = "qnn_brain_state.pt"
 BRAIN_STATE_VERSION: str = "3.0"
 
+UI_SECTOR_SHORT_LABELS: Tuple[str, str, str, str] = (
+    "Yes",
+    "No",
+    "Neither-Nor",
+    "All-at-Once",
+)
+
+UI_SECTOR_LABELS: Tuple[str, str, str, str] = (
+    "Affirmative / Yes",
+    "Negation / No",
+    "Ambivalence / Neither-Nor",
+    "Holistic Superposition / All-at-Once",
+)
+
 
 def _parse_env_port(env_var: str, default: int = 8000) -> int:
     raw = os.environ.get(env_var, "").strip()
@@ -522,10 +536,10 @@ class QuadritaryLanguageGenerator:
         theta_deg = decoded.mean_phase_deg
 
         badge_label, badge_key = {
-            0: ("Ja", "ja"),
-            1: ("Nein", "nein"),
-            2: ("Weder-Noch", "ambiv"),
-            3: ("Alles-auf-einmal", "holo"),
+            0: ("Yes", "ja"),
+            1: ("No", "nein"),
+            2: ("Neither-Nor", "ambiv"),
+            3: ("All-at-Once", "holo"),
         }[dom_idx]
 
         seed_i = int(abs(theta_deg * 19.0 + r_val * 991.0 + turn_count * 37.0))
@@ -852,11 +866,11 @@ class LMStudioBridge:
                     model_name = models_list[0]
                 else:
                     connected = False
-                    error_msg = "Kein Modell in LM Studio geladen"
+                    error_msg = "No model loaded in LM Studio"
         except urllib.error.URLError as exc:
             error_msg = str(getattr(exc, "reason", exc))
         except TimeoutError:
-            error_msg = "Zeitüberschreitung (1.5s)"
+            error_msg = "Timeout (1.5s)"
         except Exception as exc:
             error_msg = str(exc)
 
@@ -1553,7 +1567,7 @@ class QNNChatSession:
         if self.z_curr is None or self.last_decoded is None:
             return {
                 "intensity_pct": 0.0,
-                "status_label": "Ruhezustand",
+                "status_label": "Idle",
                 "active_concepts": [],
             }
 
@@ -1606,13 +1620,13 @@ class QNNChatSession:
         intensity_pct = round(min(100.0, max(0.0, raw_presence * 100.0)), 1)
 
         if intensity_pct >= 72.0:
-            status_label = "Hochpräsent im Fokus"
+            status_label = "High focus presence"
         elif intensity_pct >= 42.0:
-            status_label = "Aktiv schwingend"
+            status_label = "Actively resonating"
         elif intensity_pct >= 15.0:
-            status_label = "Verblassend"
+            status_label = "Fading"
         else:
-            status_label = "Abgeklungen"
+            status_label = "Decayed"
 
         sorted_wm = sorted(concept_presence.items(), key=lambda kv: kv[1], reverse=True)[:6]
         active_concepts = []
@@ -1649,7 +1663,7 @@ class QNNChatSession:
         ):
             return {
                 "intensity_pct": 0.0,
-                "status_label": "Leer",
+                "status_label": "Empty",
                 "anchor_count": 0,
                 "dream_count": 0,
                 "train_count": 0,
@@ -1721,10 +1735,10 @@ class QNNChatSession:
 
         def _tier(pct: float) -> Tuple[str, str]:
             if pct >= 72.0:
-                return "tief verankert", "deep"
+                return "deeply anchored", "deep"
             if pct >= 42.0:
-                return "gefestigt", "solid"
-            return "flüchtig", "transient"
+                return "consolidated", "solid"
+            return "transient", "transient"
 
         top_concepts = []
         for tok, pct in top8_raw:
@@ -1741,11 +1755,11 @@ class QNNChatSession:
             )
 
         if intensity_pct >= 72.0:
-            status_label = "Tief verankert"
+            status_label = "Deeply anchored"
         elif intensity_pct >= 42.0:
-            status_label = "Gefestigt"
+            status_label = "Consolidated"
         else:
-            status_label = "Im Aufbau"
+            status_label = "Forming"
 
         return {
             "intensity_pct": intensity_pct,
@@ -1807,7 +1821,7 @@ class QNNChatSession:
     def chat(self, message: str, steps: Optional[int] = None) -> Dict[str, Any]:
         clean_msg = message.strip()
         if not clean_msg:
-            raise ValueError("Nachricht darf nicht leer sein.")
+            raise ValueError("Message must not be empty.")
 
         with self.lock:
             n_steps = max(1, min(60, int(steps))) if steps is not None else self.default_steps
@@ -1815,7 +1829,7 @@ class QNNChatSession:
 
             raw_tokens = self.encoder.tokenize(clean_msg)
             if not raw_tokens:
-                raise ValueError("Nachricht enthält keine auswertbaren Wörter.")
+                raise ValueError("Message contains no recognizable words.")
 
             known_before = [
                 t for t in raw_tokens
@@ -1914,7 +1928,7 @@ class QNNChatSession:
         # Hybrid-Modus (QNN + LM Studio) außerhalb des Locks, damit Live-Telemetrie
         # (/api/state) und Abbruch/Reset während der LLM-Inferenz nicht blockieren
         final_reply = gen_out["reply"]
-        reply_source = "QNN-Nativ"
+        reply_source = "QNN-Native"
         reply_source_key = "qnn_native"
         used_model: Optional[str] = None
 
@@ -1998,9 +2012,9 @@ class QNNChatSession:
                 boost_tokens.extend(rec)
             elif self.z_curr is not None:
                 z_in = self.z_curr
-                src_label = "Aktueller Gesprächszustand"
+                src_label = "Current conversation state"
             else:
-                raise ValueError("Kein gültiger Ausgangszustand oder Prompt zum Trainieren vorhanden.")
+                raise ValueError("No valid initial state or prompt available for training.")
 
             quadrant_anchors: Dict[int, str] = {
                 0: "ja wahrheit klarheit harmonie gewissheit",
@@ -2012,22 +2026,22 @@ class QNNChatSession:
             if target_text and target_text.strip():
                 self._ingest_oov_tokens(target_text, context_phase_rad=None)
                 z_target, rec_t = self.encoder.encode(target_text)
-                target_desc = f"Konzepte: {target_text.strip()}"
+                target_desc = f"Concepts: {target_text.strip()}"
                 boost_tokens.extend(rec_t)
             elif target_quadrant is not None and target_quadrant in quadrant_anchors:
                 z_target, rec_q = self.encoder.encode(quadrant_anchors[target_quadrant])
-                target_desc = f"Quadrant: {QUADRITARY_LABELS[target_quadrant]}"
+                target_desc = f"Quadrant: {UI_SECTOR_LABELS[target_quadrant]}"
                 boost_tokens.extend(rec_q)
             elif message_id and message_id in self.message_store:
                 stored = self.message_store[message_id]
                 z_target = stored["z_output"]
-                target_desc = f"Verstärkung ({QUADRITARY_SHORT_LABELS[stored['dominant_sector']]})"
+                target_desc = f"Reinforcement ({UI_SECTOR_SHORT_LABELS[stored['dominant_sector']]})"
             elif self.z_curr is not None:
                 z_target = self.z_curr
-                target_desc = "Selbst-Verstärkung des aktuellen Attraktors"
+                target_desc = "Self-reinforcement of current attractor"
             else:
                 z_target = z_in
-                target_desc = "Eigenresonanz"
+                target_desc = "Self-Resonance"
 
             phase_err = 0.0
             alignment = 0.0
@@ -2186,7 +2200,7 @@ class QNNChatSession:
 
         # Traum-Reflexion über LM Studio zwingend außerhalb von self.lock,
         # damit Live-Telemetrie (/api/state) und Abbruch/Reset nicht blockieren
-        reply_source = "QNN-Nativ"
+        reply_source = "QNN-Native"
         reply_source_key = "qnn_native"
         used_model: Optional[str] = None
 
@@ -2218,7 +2232,7 @@ class QNNChatSession:
             "reply_source": reply_source,
             "reply_source_key": reply_source_key,
             "lmstudio_model": used_model,
-            "badge_label": "Traum-Konsolidierung",
+            "badge_label": "Dream Consolidation",
             "badge_key": "dream",
             "dream_concepts": dream_concepts,
             "ltm_before_pct": ltm_before,
@@ -2292,15 +2306,15 @@ class QNNChatSession:
                     "convergence_delta_rms": 0.0,
                     "dominant_sector": {
                         "index": -1,
-                        "short": "Ruhezustand",
-                        "label": "Ruhezustand",
+                        "short": "Idle",
+                        "label": "Idle",
                     },
                     "coexistence_state": None,
                     "sectors": [
                         {
                             "index": q,
-                            "short": QUADRITARY_SHORT_LABELS[q],
-                            "label": QUADRITARY_LABELS[q],
+                            "short": UI_SECTOR_SHORT_LABELS[q],
+                            "label": UI_SECTOR_LABELS[q],
                             "angle_deg": float(math.degrees(CARDINAL_ANGLES_RAD[q])),
                             "pct": 0.0,
                             "cos": 0.0,
@@ -2344,15 +2358,15 @@ class QNNChatSession:
                 "convergence_delta_rms": round(self.last_convergence_delta_rms, 6),
                 "dominant_sector": {
                     "index": dec.dominant_sector_index,
-                    "short": QUADRITARY_SHORT_LABELS[dec.dominant_sector_index],
-                    "label": dec.dominant_sector_label,
+                    "short": UI_SECTOR_SHORT_LABELS[dec.dominant_sector_index],
+                    "label": UI_SECTOR_LABELS[dec.dominant_sector_index],
                 },
                 "coexistence_state": None,
                 "sectors": [
                     {
                         "index": q,
-                        "short": QUADRITARY_SHORT_LABELS[q],
-                        "label": QUADRITARY_LABELS[q],
+                        "short": UI_SECTOR_SHORT_LABELS[q],
+                        "label": UI_SECTOR_LABELS[q],
                         "angle_deg": float(math.degrees(CARDINAL_ANGLES_RAD[q])),
                         "pct": round(dec.sector_percentages[QUADRITARY_LABELS[q]], 2),
                         "cos": round(dec.sector_cosine_means[QUADRITARY_LABELS[q]], 3),
@@ -2369,12 +2383,12 @@ class QNNChatSession:
 # =============================================================================
 
 FRONTEND_HTML: str = r"""<!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="QNN Sprachdialog, Arbeits- und Langzeitgedächtnis-Intensität sowie Traum-Konsolidierung im komplexen Phasenraum." />
-  <title>QNN Sprachdialog · Gedächtnis &amp; Traum-Konsolidierung</title>
+  <meta name="description" content="QNN Dialogue Interface, Working &amp; Long-Term Memory (LTM) Intensity, and Dream Consolidation in Complex Phase Space." />
+  <title>QNN Dialogue · Memory &amp; Dream Consolidation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -3130,7 +3144,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
     .radar-wrap {
       position: relative;
       width: 100%;
-      max-width: 280px;
+      max-width: 310px;
       aspect-ratio: 1 / 1;
       margin: 0 auto;
       background: var(--bg-app);
@@ -3373,37 +3387,37 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
 </head>
 <body>
   <main class="app-shell">
-    <!-- LINKE SPALTE: NATÜRLICHER DIALOG -->
-    <section class="chat-pane" aria-label="QNN Sprachdialog">
+    <!-- LEFT PANE: NATURAL DIALOGUE -->
+    <section class="chat-pane" aria-label="QNN Dialogue">
       <header class="pane-header">
         <div class="brand">
-          <h1>QNN Sprachdialog</h1>
-          <p>Autonomes Quadritäres Netzwerk mit Arbeits- &amp; Langzeitgedächtnis</p>
+          <h1>QNN Dialogue</h1>
+          <p>Autonomous Quadritary Neural Network with Working &amp; Long-Term Memory (LTM)</p>
         </div>
         <div class="header-right">
           <div class="session-meta">
-            <span>Zug <strong id="meta-turn">0</strong></span>
-            <span>Lexikon <strong id="meta-vocab">317</strong></span>
-            <span>Träume <strong id="meta-dreams">0</strong></span>
+            <span>Turn <strong id="meta-turn">0</strong></span>
+            <span>Lexicon <strong id="meta-vocab">317</strong></span>
+            <span>Dreams <strong id="meta-dreams">0</strong></span>
           </div>
-          <button id="auto-tts-btn" type="button" class="voice-toggle">Auto-Vorlesen</button>
+          <button id="auto-tts-btn" type="button" class="voice-toggle">Auto-Speak</button>
         </div>
       </header>
 
       <div id="chat-feed" class="chat-feed">
         <div id="empty-state" class="empty-state">
-          <h2>Bereit für einen freien Dialog</h2>
+          <h2>Ready for Open Dialogue</h2>
           <p>
-            Schreibe eine Frage, widersprich, wäge ab oder nutze das Mikrofon. Das QNN reagiert
-            autonom auf alle vier logischen Richtungen und merkt sich wichtige Konzepte über
-            Training oder die Traum-Konsolidierung dauerhaft.
+            Ask a question, raise a contradiction, weigh trade-offs, or use the microphone. The QNN responds
+            autonomously across all four logical sectors and retains key concepts permanently via
+            training or Dream Consolidation.
           </p>
           <div class="starter-grid">
-            <button type="button" class="starter-chip" data-prompt="Warum sind Wahrheit, Klarheit und Vertrauen so wichtig für gute Entscheidungen?">Zustimmung · Wahrheit &amp; Vertrauen</button>
-            <button type="button" class="starter-chip" data-prompt="Nein, dieser Plan hat einen ernsten Widerspruch, zu viel Risiko und klare Grenzen.">Widerspruch · Risiko &amp; Grenze</button>
-            <button type="button" class="starter-chip" data-prompt="Ist ein Paradoxon in der Schwebe eher Ambivalenz, Offenheit oder Ungewissheit?">Ambivalenz · Paradoxon</button>
-            <button type="button" class="starter-chip" data-prompt="Wie verbinden sich Mensch, Sprache, Synthese und Bewusstsein zu einer Ganzheit?">Alles-auf-einmal · Bewusstsein</button>
-            <button type="button" class="starter-chip" data-prompt="Einerseits spüre ich Hoffnung und Klarheit, andererseits auch Zweifel und Kritik.">Weder-Noch · Hoffnung &amp; Zweifel</button>
+            <button type="button" class="starter-chip" data-prompt="Why are truth, clarity, and trust so important for sound decisions?">Yes · Truth &amp; Trust</button>
+            <button type="button" class="starter-chip" data-prompt="No, this plan has a serious contradiction, excessive risk, and clear limits.">No · Risk &amp; Limits</button>
+            <button type="button" class="starter-chip" data-prompt="Is a suspended paradox closer to ambivalence, openness, or uncertainty?">Neither-Nor · Paradox</button>
+            <button type="button" class="starter-chip" data-prompt="How do humanity, language, synthesis, and consciousness unite into a whole?">All-at-Once · Consciousness</button>
+            <button type="button" class="starter-chip" data-prompt="On the one hand I feel hope and clarity, on the other hand doubt and critique.">Neither-Nor · Hope &amp; Doubt</button>
           </div>
         </div>
       </div>
@@ -3413,148 +3427,148 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           <textarea
             id="chat-input"
             rows="1"
-            placeholder="Nachricht schreiben oder per Mikrofon sprechen… (Enter = Senden)"
-            aria-label="Nachricht eingeben"
+            placeholder="Type a message or speak via microphone… (Enter = Send)"
+            aria-label="Enter message"
           ></textarea>
-          <button id="mic-btn" type="button" title="Spracheingabe (de-DE)" aria-label="Mikrofon starten">
+          <button id="mic-btn" type="button" title="Voice input (en-US)" aria-label="Start microphone">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" x2="12" y1="19" y2="22"/>
             </svg>
           </button>
-          <button id="send-btn" type="submit">Senden</button>
+          <button id="send-btn" type="submit">Send</button>
         </form>
         <div id="stt-hint" class="stt-hint"></div>
       </footer>
     </section>
 
-    <!-- RECHTE SPALTE: GEDÄCHTNIS-INTENSITÄT, TRAUM & RADAR -->
-    <aside class="telemetry-pane" aria-label="Gedächtnis und Phasenraum">
+    <!-- RIGHT PANE: MEMORY INTENSITY, DREAM & RADAR -->
+    <aside class="telemetry-pane" aria-label="Memory and Phase Space">
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Synapsen-Architektur</span>
+          <span class="section-title">Synapse Architecture</span>
           <span id="device-badge" class="section-sub">low_rank · cpu</span>
         </div>
         <div class="synapse-card">
           <div id="synapse-primary" class="synapse-primary">
-            10.000 Neuronen <span class="sep">|</span> 100.000.000 effektive Synapsen
+            10,000 Neurons <span class="sep">|</span> 100,000,000 Effective Synapses
           </div>
           <div id="synapse-secondary" class="synapse-secondary">
-            2,56 Mio. aktive Rang-128-Basisparameter
+            2.56M active rank-128 basis parameters
           </div>
         </div>
       </div>
 
-      <!-- ARBEITSGEDÄCHTNIS-PANEL -->
+      <!-- WORKING MEMORY PANEL -->
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Arbeitsgedächtnis (Präsenz &amp; Verblassung)</span>
-          <span id="wm-status-label" class="section-sub">Ruhezustand</span>
+          <span class="section-title">Working Memory (Presence &amp; Decay)</span>
+          <span id="wm-status-label" class="section-sub">Idle</span>
         </div>
         <div class="memory-card">
           <div class="memory-meter-head">
-            <span class="memory-status">Aktuelle Gedanken-Präsenz</span>
-            <span id="wm-pct" class="memory-pct">0,0 %</span>
+            <span class="memory-status">Current Thought Presence</span>
+            <span id="wm-pct" class="memory-pct">0.0%</span>
           </div>
           <div class="meter-track">
             <div id="wm-bar" class="meter-fill wm"></div>
           </div>
           <div id="wm-concepts" class="mini-concept-list">
-            <span class="empty-mini">Noch keine aktiven Gesprächsbegriffe im Fokus.</span>
+            <span class="empty-mini">No active conversation concepts in focus yet.</span>
           </div>
         </div>
       </div>
 
-      <!-- LANGZEITGEDÄCHTNIS-PANEL -->
+      <!-- LONG-TERM MEMORY PANEL -->
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Langzeitgedächtnis (Speicherfestigkeit)</span>
-          <span id="ltm-status-label" class="section-sub">Im Aufbau</span>
+          <span class="section-title">Long-Term Memory (LTM)</span>
+          <span id="ltm-status-label" class="section-sub">Forming</span>
         </div>
         <div class="memory-card">
           <div class="memory-meter-head">
-            <span class="memory-status">Synaptische Verankerung</span>
-            <span id="ltm-pct" class="memory-pct">0,0 %</span>
+            <span class="memory-status">Synaptic Consolidation</span>
+            <span id="ltm-pct" class="memory-pct">0.0%</span>
           </div>
           <div class="meter-track">
             <div id="ltm-bar" class="meter-fill ltm"></div>
           </div>
           <div id="ltm-concepts" class="mini-concept-list">
-            <span class="empty-mini">Wird geladen…</span>
+            <span class="empty-mini">Loading…</span>
           </div>
           <button id="dream-btn" type="button">
-            Traum-Konsolidierung (Arbeits- → Langzeitgedächtnis)
+            Dream Consolidation (Working Memory → LTM)
           </button>
           <button id="ltm-reset-btn" type="button">
-            Langzeitgedächtnis zurücksetzen
+            Reset Long-Term Memory
           </button>
           <div id="ltm-reset-status" class="ltm-reset-status" aria-live="polite"></div>
         </div>
       </div>
 
-      <!-- EINHEITSKREIS-RADAR -->
+      <!-- UNIT-CIRCLE RADAR -->
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Phasenraum-Radar (500 Neuronen)</span>
-          <span id="radar-dominant-label" class="section-sub">Ruhezustand</span>
+          <span class="section-title">Phase-Space Radar (500 Neurons)</span>
+          <span id="radar-dominant-label" class="section-sub">Idle</span>
         </div>
         <div class="radar-wrap">
-          <canvas id="phase-radar" aria-label="Einheitskreis-Phasenradar"></canvas>
+          <canvas id="phase-radar" aria-label="Unit-Circle Phase Radar"></canvas>
         </div>
       </div>
 
-      <!-- 4-SEKTOREN-BALANCE -->
+      <!-- 4-SECTOR BALANCE -->
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Logik-Balance</span>
-          <span id="coexistence-pill" class="section-sub">Ausgeglichen</span>
+          <span class="section-title">Logic Balance</span>
+          <span id="coexistence-pill" class="section-sub">Balanced</span>
         </div>
         <div class="sector-list">
           <div class="sector-item">
             <div class="sector-row-head">
-              <span class="sector-name">Affirmativ / Ja</span>
-              <span id="sec-pct-0" class="sector-pct">0,0 %</span>
+              <span class="sector-name">Affirmative / Yes</span>
+              <span id="sec-pct-0" class="sector-pct">0.0%</span>
             </div>
             <div class="bar-track"><div id="sec-bar-0" class="bar-fill ja"></div></div>
           </div>
           <div class="sector-item">
             <div class="sector-row-head">
-              <span class="sector-name">Negation / Nein</span>
-              <span id="sec-pct-1" class="sector-pct">0,0 %</span>
+              <span class="sector-name">Negation / No</span>
+              <span id="sec-pct-1" class="sector-pct">0.0%</span>
             </div>
             <div class="bar-track"><div id="sec-bar-1" class="bar-fill nein"></div></div>
           </div>
           <div class="sector-item">
             <div class="sector-row-head">
-              <span class="sector-name">Ambivalenz / Weder-Noch</span>
-              <span id="sec-pct-2" class="sector-pct">0,0 %</span>
+              <span class="sector-name">Ambivalence / Neither-Nor</span>
+              <span id="sec-pct-2" class="sector-pct">0.0%</span>
             </div>
             <div class="bar-track"><div id="sec-bar-2" class="bar-fill ambiv"></div></div>
           </div>
           <div class="sector-item">
             <div class="sector-row-head">
-              <span class="sector-name">Holistisch / Alles-auf-einmal</span>
-              <span id="sec-pct-3" class="sector-pct">0,0 %</span>
+              <span class="sector-name">Holistic / All-at-Once</span>
+              <span id="sec-pct-3" class="sector-pct">0.0%</span>
             </div>
             <div class="bar-track"><div id="sec-bar-3" class="bar-fill holo"></div></div>
           </div>
         </div>
       </div>
 
-      <!-- LM STUDIO HYBRID-KOPPLUNG -->
+      <!-- LM STUDIO HYBRID COUPLING -->
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Sprachmodell-Kopplung (LM Studio)</span>
-          <span id="lm-active-mode-label" class="section-sub">Prüfe…</span>
+          <span class="section-title">Language Model Bridge (LM Studio)</span>
+          <span id="lm-active-mode-label" class="section-sub">Checking…</span>
         </div>
         <div class="lm-panel">
           <div class="lm-status-row">
             <div class="lm-badge">
               <span id="lm-dot" class="lm-dot"></span>
-              <span id="lm-status-text">Nicht verbunden</span>
+              <span id="lm-status-text">Disconnected</span>
             </div>
-            <span id="lm-model-name" class="lm-model-name" title="Geladenes LM Studio Modell">—</span>
+            <span id="lm-model-name" class="lm-model-name" title="Loaded LM Studio model">—</span>
           </div>
           <div class="lm-url-row">
             <input
@@ -3562,52 +3576,52 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
               type="text"
               value="http://127.0.0.1:1234/v1"
               placeholder="http://127.0.0.1:1234/v1"
-              aria-label="LM Studio Server-URL"
+              aria-label="LM Studio Server URL"
             />
-            <button id="lm-check-btn" type="button">Neu prüfen</button>
+            <button id="lm-check-btn" type="button">Recheck</button>
           </div>
-          <div class="mode-switch" role="group" aria-label="Sprachgenerierungs-Modus">
+          <div class="mode-switch" role="group" aria-label="Language Generation Mode">
             <button id="mode-hybrid-btn" type="button" class="mode-btn active">Hybrid: QNN + LM Studio</button>
-            <button id="mode-native-btn" type="button" class="mode-btn">Nativ: Reines QNN</button>
+            <button id="mode-native-btn" type="button" class="mode-btn">Native: QNN-Native</button>
           </div>
         </div>
       </div>
 
-      <!-- DYNAMIK-STEUERUNG -->
+      <!-- DYNAMICS CONTROL -->
       <div class="section-block">
         <div class="section-header">
-          <span class="section-title">Dynamik-Steuerung</span>
+          <span class="section-title">Dynamics Control</span>
           <span id="persist-badge" class="section-sub">qnn_brain_state.pt</span>
         </div>
         <div class="controls-panel">
           <div class="slider-row">
-            <label class="slider-label" for="slider-steps">Denkschritte</label>
+            <label class="slider-label" for="slider-steps">Thinking Steps</label>
             <input id="slider-steps" type="range" min="4" max="50" step="1" value="18" />
             <span id="val-steps" class="slider-val">18</span>
           </div>
           <div class="slider-row">
-            <label class="slider-label" for="slider-a">Eigenresonanz</label>
+            <label class="slider-label" for="slider-a">Self-Resonance</label>
             <input id="slider-a" type="range" min="0.00" max="2.50" step="0.05" value="1.20" />
             <span id="val-a" class="slider-val">1.20</span>
           </div>
           <div class="slider-row">
-            <label class="slider-label" for="slider-b">Kontrast-Anteil</label>
+            <label class="slider-label" for="slider-b">Contrast Weight</label>
             <input id="slider-b" type="range" min="0.000" max="0.100" step="0.002" value="0.016" />
             <span id="val-b" class="slider-val">0.016</span>
           </div>
           <div class="slider-row">
-            <label class="slider-label" for="slider-c">Nichtlinearität</label>
+            <label class="slider-label" for="slider-c">Nonlinearity</label>
             <input id="slider-c" type="range" min="0.000" max="0.040" step="0.001" value="0.007" />
             <span id="val-c" class="slider-val">0.007</span>
           </div>
           <div class="slider-row">
-            <label class="slider-label" for="slider-d">Gedächtnis-Tiefe</label>
+            <label class="slider-label" for="slider-d">Memory Depth</label>
             <input id="slider-d" type="range" min="0.00" max="1.50" step="0.05" value="0.55" />
             <span id="val-d" class="slider-val">0.55</span>
           </div>
           <div class="controls-footer">
-            <span id="param-sync-status" class="param-hint">Bereit</span>
-            <button id="reset-btn" type="button">Arbeitsgedächtnis leeren</button>
+            <span id="param-sync-status" class="param-hint">Ready</span>
+            <button id="reset-btn" type="button">Clear Working Memory</button>
           </div>
         </div>
       </div>
@@ -3684,7 +3698,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
       let targetMeanAngle = 0;
       let currentMeanAngle = 0;
       let isInitialized = false;
-      let dreamPulseProgress = 0; // > 0 animiert visuellen Traum-Impuls auf dem Radar
+      let dreamPulseProgress = 0; // > 0 animates visual dream pulse on the radar
       let isDreaming = false;
       let lastTurnCount = 0;
       let latestLMStatus = null;
@@ -3706,7 +3720,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
       }
 
       function fmtPct(v) {
-        return `${Number(v || 0).toFixed(1).replace(".", ",")} %`;
+        return `${Number(v || 0).toFixed(1)}%`;
       }
 
       function classifyAngleIndex(rad) {
@@ -3733,7 +3747,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         if (hasTTS) window.speechSynthesis.cancel();
         if (activeSpeakBtn) {
           activeSpeakBtn.classList.remove("speaking");
-          activeSpeakBtn.textContent = "Vorlesen";
+          activeSpeakBtn.textContent = "Speak";
           activeSpeakBtn = null;
         }
       }
@@ -3746,15 +3760,15 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         }
         stopSpeaking();
         const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = "de-DE";
+        utter.lang = "en-US";
         utter.rate = 1.02;
         const voices = window.speechSynthesis.getVoices();
-        const deVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("de"));
-        if (deVoice) utter.voice = deVoice;
+        const enVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("en"));
+        if (enVoice) utter.voice = enVoice;
         if (btnEl) {
           activeSpeakBtn = btnEl;
           btnEl.classList.add("speaking");
-          btnEl.textContent = "Stopp";
+          btnEl.textContent = "Stop";
         }
         utter.onend = () => stopSpeaking();
         utter.onerror = () => stopSpeaking();
@@ -3765,7 +3779,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         if (!hasTTS) return;
         autoSpeak = !autoSpeak;
         autoTtsBtn.classList.toggle("active", autoSpeak);
-        autoTtsBtn.textContent = autoSpeak ? "Auto-Vorlesen: An" : "Auto-Vorlesen";
+        autoTtsBtn.textContent = autoSpeak ? "Auto-Speak: On" : "Auto-Speak";
         if (!autoSpeak) stopSpeaking();
       });
 
@@ -3773,13 +3787,13 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
       let isListening = false;
       if (SpeechRec) {
         recognition = new SpeechRec();
-        recognition.lang = "de-DE";
+        recognition.lang = "en-US";
         recognition.interimResults = true;
         recognition.continuous = false;
         recognition.onstart = () => {
           isListening = true;
           micBtn.classList.add("listening");
-          sttHint.textContent = "Mikrofon aktiv – bitte sprechen…";
+          sttHint.textContent = "Microphone active — please speak…";
         };
         recognition.onresult = (event) => {
           let transcript = "";
@@ -3793,7 +3807,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
             sendMessage(chatInput.value);
           }
         };
-        recognition.onerror = (e) => { sttHint.textContent = `Mikrofon: ${e.error}`; };
+        recognition.onerror = (e) => { sttHint.textContent = `Microphone: ${e.error}`; };
         recognition.onend = () => {
           isListening = false;
           micBtn.classList.remove("listening");
@@ -3807,7 +3821,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         micBtn.disabled = true;
       }
 
-      // ==================== HTML5 CANVAS RADAR (INKL. TRAUM-IMPULS) ====================
+      // ==================== HTML5 CANVAS RADAR (INCL. DREAM PULSE) ====================
       function resizeRadar() {
         const rect = radarCanvas.parentElement.getBoundingClientRect();
         const size = Math.max(180, Math.floor(rect.width - 16));
@@ -3823,7 +3837,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         const h = radarCanvas.height / dpr;
         const cx = w / 2;
         const cy = h / 2;
-        const radius = Math.min(w, h) * 0.37;
+        const radius = Math.min(w, h) * 0.29;
 
         radarCtx.clearRect(0, 0, w, h);
 
@@ -3843,7 +3857,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           currentPhases = [];
         }
 
-        // Konzentrische Referenzkreise
+        // Concentric reference circles
         [0.25, 0.5, 0.75, 1.0].forEach((frac, idx) => {
           radarCtx.beginPath();
           radarCtx.arc(cx, cy, radius * frac, 0, Math.PI * 2);
@@ -3852,7 +3866,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           radarCtx.stroke();
         });
 
-        // Visueller Traum-Impuls (sanft expandierende Welle)
+        // Visual dream pulse (gently expanding wave)
         if (isDreaming || dreamPulseProgress > 0) {
           if (isDreaming) {
             dreamPulseProgress = ((performance.now() * 0.00085) % 1.0);
@@ -3871,10 +3885,10 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         }
 
         const axes = [
-          { angle: 0, label: "0° Ja", color: AXIS_COLORS[0], align: "left", base: "middle", dx: 9, dy: 0 },
-          { angle: Math.PI / 2, label: "90° Nein", color: AXIS_COLORS[1], align: "center", base: "bottom", dx: 0, dy: -8 },
-          { angle: Math.PI, label: "180° Weder", color: AXIS_COLORS[2], align: "right", base: "middle", dx: -9, dy: 0 },
-          { angle: 1.5 * Math.PI, label: "270° Alles", color: AXIS_COLORS[3], align: "center", base: "top", dx: 0, dy: 8 },
+          { angle: 0, lines: ["0°", "Yes"], color: AXIS_COLORS[0], align: "left", base: "middle", dx: 8, dy: 0 },
+          { angle: Math.PI / 2, lines: ["90° No"], color: AXIS_COLORS[1], align: "center", base: "bottom", dx: 0, dy: -8 },
+          { angle: Math.PI, lines: ["180°", "Neither-Nor"], color: AXIS_COLORS[2], align: "right", base: "middle", dx: -8, dy: 0 },
+          { angle: 1.5 * Math.PI, lines: ["270° All-at-Once"], color: AXIS_COLORS[3], align: "center", base: "top", dx: 0, dy: 8 },
         ];
 
         axes.forEach((ax) => {
@@ -3892,11 +3906,15 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           radarCtx.fillStyle = ax.color;
           radarCtx.fill();
 
-          radarCtx.font = "500 10px 'JetBrains Mono', monospace";
+          radarCtx.font = "500 9.5px 'JetBrains Mono', monospace";
           radarCtx.fillStyle = ax.color;
           radarCtx.textAlign = ax.align;
           radarCtx.textBaseline = ax.base;
-          radarCtx.fillText(ax.label, xEnd + ax.dx, yEnd + ax.dy);
+          const lineStep = 12;
+          const yStart = yEnd + ax.dy - ((ax.lines.length - 1) * lineStep) / 2;
+          ax.lines.forEach((line, li) => {
+            radarCtx.fillText(line, xEnd + ax.dx, yStart + li * lineStep);
+          });
         });
 
         for (let i = 0; i < currentPhases.length; i++) {
@@ -3942,15 +3960,15 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         requestAnimationFrame(drawRadar);
       }
 
-      // ==================== TELEMETRIE- & GEDÄCHTNIS-UPDATE ====================
+      // ==================== TELEMETRY & MEMORY UPDATE ====================
       function applyLMStudioStatus(lm) {
         if (!lm) return;
         latestLMStatus = lm;
         const isOnline = Boolean(lm.connected && lm.model);
         lmDot.classList.toggle("online", isOnline);
-        lmStatusText.textContent = isOnline ? "Verbunden" : "Nicht verbunden";
-        lmModelName.textContent = isOnline ? lm.model : (lm.error ? "Offline" : "Kein Modell");
-        lmModelName.title = isOnline ? lm.model : (lm.error || "LM Studio nicht erreichbar");
+        lmStatusText.textContent = isOnline ? "Connected" : "Disconnected";
+        lmModelName.textContent = isOnline ? lm.model : (lm.error ? "Offline" : "No model");
+        lmModelName.title = isOnline ? lm.model : (lm.error || "LM Studio unreachable");
 
         if (document.activeElement !== lmUrlInput && lm.base_url) {
           lmUrlInput.value = lm.base_url;
@@ -3961,13 +3979,13 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         modeNativeBtn.classList.toggle("active", !hybridOn);
 
         if (lm.active_mode === "hybrid") {
-          lmActiveModeLabel.textContent = "Hybrid aktiv";
+          lmActiveModeLabel.textContent = "Hybrid active";
           lmActiveModeLabel.style.color = "var(--axis-ja)";
         } else if (hybridOn && !isOnline) {
-          lmActiveModeLabel.textContent = "Fallback: QNN-Nativ";
+          lmActiveModeLabel.textContent = "Fallback: QNN-Native";
           lmActiveModeLabel.style.color = "var(--axis-ambiv)";
         } else {
-          lmActiveModeLabel.textContent = "Nativ: Reines QNN";
+          lmActiveModeLabel.textContent = "Native: QNN-Native";
           lmActiveModeLabel.style.color = "var(--axis-holo)";
         }
       }
@@ -3992,23 +4010,23 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
 
         if (state.synapses) {
           const syn = state.synapses;
-          const nFmt = Number(syn.num_neurons).toLocaleString("de-DE");
-          const effFmt = Number(syn.effective_synapses).toLocaleString("de-DE");
-          synapsePrimary.innerHTML = `${nFmt} Neuronen <span class="sep">|</span> ${effFmt} effektive Synapsen`;
+          const nFmt = Number(syn.num_neurons).toLocaleString("en-US");
+          const effFmt = Number(syn.effective_synapses).toLocaleString("en-US");
+          synapsePrimary.innerHTML = `${nFmt} Neurons <span class="sep">|</span> ${effFmt} Effective Synapses`;
           if (syn.mode === "low_rank") {
-            const mio = (syn.active_basis_params / 1e6).toFixed(2).replace(".", ",");
-            synapseSecondary.textContent = `${mio} Mio. aktive Rang-${syn.rank}-Basisparameter`;
+            const mio = (syn.active_basis_params / 1e6).toFixed(2);
+            synapseSecondary.textContent = `${mio}M active rank-${syn.rank} basis parameters`;
             deviceBadge.textContent = `low_rank r=${syn.rank} · ${state.device || "cpu"}`;
           } else {
-            synapseSecondary.textContent = "Volle Synapsenmatrix aktiv";
+            synapseSecondary.textContent = "Full synapse matrix active";
             deviceBadge.textContent = `dense · ${state.device || "cpu"}`;
           }
         }
 
-        // Arbeitsgedächtnis-Panel
+        // Working Memory panel
         if (state.working_memory) {
           const wm = state.working_memory;
-          wmStatusLabel.textContent = wm.status_label || "Ruhezustand";
+          wmStatusLabel.textContent = wm.status_label || "Idle";
           wmPct.textContent = fmtPct(wm.intensity_pct);
           wmBar.style.width = `${Math.max(0, Math.min(100, wm.intensity_pct || 0))}%`;
 
@@ -4024,17 +4042,17 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
               )
               .join("");
           } else {
-            wmConcepts.innerHTML = `<span class="empty-mini">Noch keine aktiven Gesprächsbegriffe im Fokus.</span>`;
+            wmConcepts.innerHTML = `<span class="empty-mini">No active conversation concepts in focus yet.</span>`;
           }
         }
 
-        // Langzeitgedächtnis-Panel
+        // Long-Term Memory (LTM) panel
         if (state.long_term_memory) {
           const ltm = state.long_term_memory;
-          ltmStatusLabel.textContent = `${ltm.status_label} · ${ltm.anchor_count} Anker`;
+          ltmStatusLabel.textContent = `${ltm.status_label} · ${ltm.anchor_count} ${ltm.anchor_count === 1 ? "anchor" : "anchors"}`;
           ltmPct.textContent = fmtPct(ltm.intensity_pct);
           ltmBar.style.width = `${Math.max(0, Math.min(100, ltm.intensity_pct || 0))}%`;
-          persistBadge.textContent = ltm.persisted ? "Gespeichert (qnn_brain_state.pt)" : "Im Arbeitsspeicher";
+          persistBadge.textContent = ltm.persisted ? "Saved (qnn_brain_state.pt)" : "In memory";
 
           if (Array.isArray(ltm.top_concepts) && ltm.top_concepts.length > 0) {
             ltmConcepts.innerHTML = ltm.top_concepts
@@ -4048,13 +4066,13 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
               )
               .join("");
           } else {
-            ltmConcepts.innerHTML = `<span class="empty-mini">Noch keine Langzeit-Engramme gespeichert.</span>`;
+            ltmConcepts.innerHTML = `<span class="empty-mini">No long-term engrams saved yet.</span>`;
           }
         }
 
-        radarDominantLabel.textContent = state.dominant_sector ? state.dominant_sector.label : "Ruhezustand";
+        radarDominantLabel.textContent = state.dominant_sector ? state.dominant_sector.label : "Idle";
         const domIdx = state.dominant_sector ? state.dominant_sector.index : -1;
-        coexistencePill.textContent = domIdx >= 0 ? state.dominant_sector.short : "Ausgeglichen";
+        coexistencePill.textContent = domIdx >= 0 ? state.dominant_sector.short : "Balanced";
         coexistencePill.style.color = domIdx >= 0 && AXIS_COLORS[domIdx] ? AXIS_COLORS[domIdx] : "var(--text-secondary)";
 
         if (Array.isArray(state.sectors)) {
@@ -4141,45 +4159,45 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
 
         const trainControlsHtml = isDream
           ? ""
-          : `<button type="button" class="btn-ghost btn-reinforce">Ins Langzeitgedächtnis verstärken</button>
-             <button type="button" class="btn-ghost btn-toggle-drawer">Ziel ▾</button>`;
+          : `<button type="button" class="btn-ghost btn-reinforce">Reinforce into LTM</button>
+             <button type="button" class="btn-ghost btn-toggle-drawer">Target ▾</button>`;
 
-        const originLabel = data.reply_source || "QNN-Nativ";
+        const originLabel = data.reply_source || "QNN-Native";
         const originKey = data.reply_source_key === "lmstudio" ? "lmstudio" : "qnn_native";
-        const shortOrigin = originKey === "lmstudio" ? "LM Studio" : "QNN-Nativ";
+        const shortOrigin = originKey === "lmstudio" ? "LM Studio" : "QNN-Native";
 
         bubble.innerHTML = `
           <div class="assistant-top">
             <span class="logic-badge ${escapeHtml(data.badge_key || "ja")}">
-              <span class="dot"></span>${escapeHtml(data.badge_label || "Affirmativ")}
+              <span class="dot"></span>${escapeHtml(data.badge_label || "Yes")}
             </span>
             <div class="assistant-top-tools">
-              <button type="button" class="btn-speak" ${hasTTS ? "" : "disabled"}>Vorlesen</button>
+              <button type="button" class="btn-speak" ${hasTTS ? "" : "disabled"}>Speak</button>
             </div>
           </div>
           <div class="assistant-text"></div>
           <div class="assistant-footer">
             <div class="action-group">
-              <button type="button" class="btn-ghost btn-phase-log">Phasen-Log · ${escapeHtml(shortOrigin)} ▸</button>
+              <button type="button" class="btn-ghost btn-phase-log">Phase Log · ${escapeHtml(shortOrigin)} ▸</button>
               ${trainControlsHtml}
             </div>
             <span class="train-status"></span>
           </div>
           <div class="phase-log-drawer">
             <div class="phase-log-row">
-              <span class="phase-log-label">Herkunft:</span>
+              <span class="phase-log-label">Source:</span>
               <span class="origin-tag ${originKey}">${escapeHtml(originLabel)}</span>
             </div>
             <div class="phase-log-row">
-              <span class="phase-log-label">Kohärenz &amp; Phase:</span>
-              <span>R = ${st.kuramoto_r.toFixed(3)} · Winkel ${st.mean_phase_deg.toFixed(1)}° · Entropie ${st.phase_entropy_bits.toFixed(2)} Bit · ${data.latency_ms.toFixed(0)} ms</span>
+              <span class="phase-log-label">Coherence &amp; Phase:</span>
+              <span>R = ${st.kuramoto_r.toFixed(3)} · Angle ${st.mean_phase_deg.toFixed(1)}° · Entropy ${st.phase_entropy_bits.toFixed(2)} bits · ${data.latency_ms.toFixed(0)} ms</span>
             </div>
             <div class="phase-log-row">
-              <span class="phase-log-label">Sektoren:</span>
+              <span class="phase-log-label">Sectors:</span>
               <span>${escapeHtml(sectorSummary)}</span>
             </div>
             <div class="phase-log-row">
-              <span class="phase-log-label">Gedankenpfad:</span>
+              <span class="phase-log-label">Thought Path:</span>
               <div class="traj-chain">${trajHtml}</div>
             </div>
           </div>
@@ -4188,14 +4206,14 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
               ? ""
               : `<div class="train-drawer">
                    <div class="train-drawer-row">
-                     <button type="button" class="quad-btn" data-quad="0">→ Affirmativ (Ja)</button>
-                     <button type="button" class="quad-btn" data-quad="1">→ Negation (Nein)</button>
-                     <button type="button" class="quad-btn" data-quad="2">→ Ambivalenz</button>
-                     <button type="button" class="quad-btn" data-quad="3">→ Holistisch</button>
+                     <button type="button" class="quad-btn" data-quad="0">→ Affirmative (Yes)</button>
+                     <button type="button" class="quad-btn" data-quad="1">→ Negation (No)</button>
+                     <button type="button" class="quad-btn" data-quad="2">→ Ambivalence (Neither-Nor)</button>
+                     <button type="button" class="quad-btn" data-quad="3">→ Holistic (All-at-Once)</button>
                    </div>
                    <div class="train-drawer-row">
-                     <input type="text" class="train-input" placeholder="Oder Zielbegriffe eingeben…" />
-                     <button type="button" class="btn-ghost btn-train-custom">Trainieren</button>
+                     <input type="text" class="train-input" placeholder="Or enter target concepts…" />
+                     <button type="button" class="btn-ghost btn-train-custom">Train</button>
                    </div>
                  </div>`
           }
@@ -4210,8 +4228,8 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         phaseLogBtn.addEventListener("click", () => {
           const opened = phaseLogDrawer.classList.toggle("open");
           phaseLogBtn.textContent = opened
-            ? `Phasen-Log · ${shortOrigin} ▾`
-            : `Phasen-Log · ${shortOrigin} ▸`;
+            ? `Phase Log · ${shortOrigin} ▾`
+            : `Phase Log · ${shortOrigin} ▸`;
         });
 
         if (!isDream) {
@@ -4225,19 +4243,19 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
 
           async function runTrain(payload, triggerBtn) {
             if (triggerBtn) triggerBtn.disabled = true;
-            statusEl.textContent = "Verankere…";
+            statusEl.textContent = "Consolidating…";
             try {
               const resp = await fetch("/api/train", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ message_id: data.message_id, ...payload }),
               });
-              if (!resp.ok) throw new Error("Trainingsfehler");
+              if (!resp.ok) throw new Error("Training failed");
               const res = await resp.json();
               applyState(res.state, false);
-              statusEl.textContent = `✓ Gespeichert (${res.memory_buffer_size} Anker)`;
+              statusEl.textContent = `✓ Saved (${res.memory_buffer_size} ${res.memory_buffer_size === 1 ? "anchor" : "anchors"})`;
             } catch (err) {
-              statusEl.textContent = `Fehler: ${err.message}`;
+              statusEl.textContent = `Error: ${err.message}`;
             } finally {
               if (triggerBtn) triggerBtn.disabled = false;
             }
@@ -4267,14 +4285,14 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         if (isGenerating) {
           sendBtn.classList.add("stop-mode");
           sendBtn.type = "button";
-          sendBtn.textContent = "■ Stopp";
+          sendBtn.textContent = "■ Stop";
           sendBtn.disabled = false;
           chatInput.disabled = true;
           micBtn.disabled = true;
         } else {
           sendBtn.classList.remove("stop-mode");
           sendBtn.type = "submit";
-          sendBtn.textContent = "Senden";
+          sendBtn.textContent = "Send";
           sendBtn.disabled = false;
           chatInput.disabled = false;
           micBtn.disabled = !SpeechRec;
@@ -4286,36 +4304,36 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         const engineLabel =
           latestLMStatus && latestLMStatus.active_mode === "hybrid" && latestLMStatus.model
             ? `LMStudioBridge (${latestLMStatus.model})`
-            : "QNN-Nativ";
+            : "QNN-Native";
 
         const row = document.createElement("div");
         row.className = "msg-row assistant";
         row.innerHTML = `
           <div class="thought-live-box" role="status" aria-live="polite">
             <div class="thought-live-head">
-              <span class="thought-live-title"><span class="thought-pulse"></span>QNN Gedankenprozess · Live</span>
-              <span class="thought-elapsed">0,0 s</span>
+              <span class="thought-live-title"><span class="thought-pulse"></span>QNN Thought Process · Live</span>
+              <span class="thought-elapsed">0.0 s</span>
             </div>
             <div class="thought-steps">
               <div class="thought-step active" data-step="1">
                 <span class="thought-step-icon">▸</span>
                 <div class="thought-step-body">
-                  <span class="thought-step-name">1. Oszillator- &amp; Phasendynamik</span>
-                  <span class="thought-step-detail">Einspeisung des Impulses · berechne Kuramoto-R, Phasenwinkel θ und quadritären Sektor…</span>
+                  <span class="thought-step-name">1. Oscillator &amp; Phase Dynamics</span>
+                  <span class="thought-step-detail">Injecting stimulus · computing Kuramoto R, phase angle θ, and quadrity sector…</span>
                 </div>
               </div>
               <div class="thought-step pending" data-step="2">
                 <span class="thought-step-icon">○</span>
                 <div class="thought-step-body">
-                  <span class="thought-step-name">2. Gedächtnis- &amp; Pfad-Synthese</span>
-                  <span class="thought-step-detail">Aktiviere semantische Knoten im Arbeits- und Langzeitgedächtnis…</span>
+                  <span class="thought-step-name">2. Memory &amp; Path Synthesis</span>
+                  <span class="thought-step-detail">Activating semantic nodes in Working Memory and Long-Term Memory (LTM)…</span>
                 </div>
               </div>
               <div class="thought-step pending" data-step="3">
                 <span class="thought-step-icon">○</span>
                 <div class="thought-step-body">
-                  <span class="thought-step-name">3. Sprach-Rendering</span>
-                  <span class="thought-step-detail">Übergabe der Phasen-Telemetrie an ${escapeHtml(engineLabel)}…</span>
+                  <span class="thought-step-name">3. Language Rendering</span>
+                  <span class="thought-step-detail">Passing phase telemetry to ${escapeHtml(engineLabel)}…</span>
                 </div>
               </div>
             </div>
@@ -4347,7 +4365,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         const startTs = performance.now();
         let liveSynced = false;
         const elapsedInterval = setInterval(() => {
-          const sec = ((performance.now() - startTs) / 1000).toFixed(1).replace(".", ",");
+          const sec = ((performance.now() - startTs) / 1000).toFixed(1);
           elapsedEl.textContent = `${sec} s`;
         }, 100);
 
@@ -4362,7 +4380,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           if (!liveSynced) {
             setStep(1, "done");
             setStep(2, "done");
-            setStep(3, "active", `Sprach-Rendering über ${engineLabel} läuft…`);
+            setStep(3, "active", `Language rendering via ${engineLabel} in progress…`);
           }
         }, 560);
 
@@ -4375,22 +4393,22 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
             if (Number(st.turn_count ?? 0) > prevTurnCount) {
               liveSynced = true;
               applyState(st, false);
-              const domLabel = st.dominant_sector ? st.dominant_sector.label : "Aktiv";
+              const domLabel = st.dominant_sector ? st.dominant_sector.label : "Active";
               const rVal = Number(st.kuramoto_r || 0).toFixed(3);
               const degVal = Number(st.mean_phase_deg || 0).toFixed(1);
-              setStep(1, "done", `R = ${rVal} · θ = ${degVal}° · Sektor: ${domLabel}`);
+              setStep(1, "done", `R = ${rVal} · θ = ${degVal}° · Sector: ${domLabel}`);
 
               const wmList = (st.working_memory?.active_concepts || []).slice(0, 3).map((c) => c.display);
               const ltmCount = st.long_term_memory?.anchor_count ?? 0;
               const ltmVal = fmtPct(st.long_term_memory?.intensity_pct ?? 0);
-              const wmText = wmList.length ? wmList.join(", ") : "aktiv";
-              setStep(2, "done", `AG-Knoten: ${wmText} · LZG: ${ltmCount} Anker (${ltmVal})`);
+              const wmText = wmList.length ? wmList.join(", ") : "active";
+              setStep(2, "done", `WM nodes: ${wmText} · LTM: ${ltmCount} ${ltmCount === 1 ? "anchor" : "anchors"} (${ltmVal})`);
 
               const liveEngine =
                 st.lmstudio && st.lmstudio.active_mode === "hybrid" && st.lmstudio.model
                   ? `LMStudioBridge (${st.lmstudio.model})`
-                  : "QNN-Nativ";
-              setStep(3, "active", `Übergebe Phasen-Telemetrie an ${liveEngine}…`);
+                  : "QNN-Native";
+              setStep(3, "active", `Passing phase telemetry to ${liveEngine}…`);
               chatFeed.scrollTop = chatFeed.scrollHeight;
             }
           } catch {}
@@ -4419,7 +4437,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         }
         const abortRow = document.createElement("div");
         abortRow.className = "msg-row assistant";
-        abortRow.innerHTML = `<div class="abort-note">Generierung vom Nutzer abgebrochen</div>`;
+        abortRow.innerHTML = `<div class="abort-note">Generation stopped by user</div>`;
         chatFeed.appendChild(abortRow);
         chatFeed.scrollTop = chatFeed.scrollHeight;
         setGeneratingUI(false);
@@ -4461,7 +4479,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           if (reqId !== activeChatRequestId) return;
           if (!resp.ok) {
             const err = await resp.json().catch(() => ({ detail: resp.statusText }));
-            throw new Error(err.detail || "Chat-Fehler");
+            throw new Error(err.detail || "Chat error");
           }
           const data = await resp.json();
           if (reqId !== activeChatRequestId) return;
@@ -4476,7 +4494,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           activeThoughtCtx = null;
           const errRow = document.createElement("div");
           errRow.className = "msg-row assistant";
-          errRow.innerHTML = `<div class="msg-bubble assistant"><div class="assistant-text">Fehler: ${escapeHtml(err.message)}</div></div>`;
+          errRow.innerHTML = `<div class="msg-bubble assistant"><div class="assistant-text">Error: ${escapeHtml(err.message)}</div></div>`;
           chatFeed.appendChild(errRow);
         } finally {
           if (reqId === activeChatRequestId) {
@@ -4491,59 +4509,59 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         }
       }
 
-      // ==================== TRAUM-KONSOLIDIERUNG ====================
+      // ==================== DREAM CONSOLIDATION ====================
       dreamBtn.addEventListener("click", async () => {
         if (isDreaming) return;
         stopSpeaking();
         isDreaming = true;
         dreamPulseProgress = 0.01;
         dreamBtn.disabled = true;
-        dreamBtn.textContent = "Traum-Phase läuft (40 freie Schritte)…";
+        dreamBtn.textContent = "Dream phase running (40 free steps)…";
 
         try {
           const resp = await fetch("/api/dream", { method: "POST" });
-          if (!resp.ok) throw new Error("Traum-Phase fehlgeschlagen");
+          if (!resp.ok) throw new Error("Dream phase failed");
           const data = await resp.json();
           applyState(data.state, false);
           appendAssistantMessage(data, true);
         } catch (err) {
-          sttHint.textContent = `Traum-Fehler: ${err.message}`;
+          sttHint.textContent = `Dream error: ${err.message}`;
         } finally {
           isDreaming = false;
           dreamBtn.disabled = false;
-          dreamBtn.textContent = "Traum-Konsolidierung (Arbeits- → Langzeitgedächtnis)";
+          dreamBtn.textContent = "Dream Consolidation (Working Memory → LTM)";
         }
       });
 
-      // ==================== LANGZEITGEDÄCHTNIS-RESET ====================
+      // ==================== LONG-TERM MEMORY RESET ====================
       let ltmResetTimer = null;
       ltmResetBtn.addEventListener("click", async () => {
         const confirmed = confirm(
-          "Möchtest du das Langzeitgedächtnis (alle Synapsen-Anker, gelernten Begriffskopplungen und qnn_brain_state.pt) wirklich vollständig zurücksetzen?"
+          "Are you sure you want to completely reset Long-Term Memory (all synaptic anchors, learned concept couplings, and qnn_brain_state.pt)?"
         );
         if (!confirmed) return;
         ltmResetBtn.disabled = true;
-        ltmResetStatus.textContent = "Setze Langzeitgedächtnis zurück…";
+        ltmResetStatus.textContent = "Resetting Long-Term Memory…";
         try {
           const resp = await fetch("/api/memory/reset", { method: "POST" });
-          if (!resp.ok) throw new Error("Reset fehlgeschlagen");
+          if (!resp.ok) throw new Error("Reset failed");
           const res = await resp.json();
           if (res.state) {
             applyState(res.state, true);
           }
-          ltmResetStatus.textContent = "✓ Langzeitgedächtnis zurückgesetzt";
+          ltmResetStatus.textContent = "✓ Long-Term Memory reset";
           clearTimeout(ltmResetTimer);
           ltmResetTimer = setTimeout(() => {
             ltmResetStatus.textContent = "";
           }, 5000);
         } catch (err) {
-          ltmResetStatus.textContent = `Fehler: ${err.message}`;
+          ltmResetStatus.textContent = `Error: ${err.message}`;
         } finally {
           ltmResetBtn.disabled = false;
         }
       });
 
-      // ==================== EVENT-HANDLER & VERBLASSUNGS-POLL ====================
+      // ==================== EVENT HANDLERS & DECAY POLLING ====================
       chatForm.addEventListener("submit", (e) => {
         e.preventDefault();
         if (activeChatAbortController) {
@@ -4579,7 +4597,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         valB.textContent = parseFloat(sliderB.value).toFixed(3);
         valC.textContent = parseFloat(sliderC.value).toFixed(3);
         valD.textContent = parseFloat(sliderD.value).toFixed(2);
-        paramSyncStatus.textContent = "Synchronisiere…";
+        paramSyncStatus.textContent = "Syncing…";
 
         clearTimeout(paramTimer);
         paramTimer = setTimeout(async () => {
@@ -4599,7 +4617,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
             if (resp.ok) {
               const res = await resp.json();
               applyState(res.state, false);
-              paramSyncStatus.textContent = "Aktiv";
+              paramSyncStatus.textContent = "Active";
             }
           } catch {
             paramSyncStatus.textContent = "Offline";
@@ -4622,7 +4640,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
             hideEmptyState();
             const note = document.createElement("div");
             note.className = "msg-row assistant";
-            note.innerHTML = `<div class="msg-bubble assistant"><div class="assistant-text">Das Arbeitsgedächtnis wurde geleert. Alle im Langzeitgedächtnis konsolidierten Muster bleiben erhalten.</div></div>`;
+            note.innerHTML = `<div class="msg-bubble assistant"><div class="assistant-text">Working Memory has been cleared. All patterns consolidated in Long-Term Memory (LTM) remain preserved.</div></div>`;
             chatFeed.appendChild(note);
             chatFeed.scrollTop = chatFeed.scrollHeight;
           }
@@ -4631,10 +4649,10 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         }
       });
 
-      // ==================== LM STUDIO STATUS & MODUS-UMSCHALTER ====================
+      // ==================== LM STUDIO STATUS & MODE SWITCH ====================
       async function syncLMStudioConfig(payload) {
         lmCheckBtn.disabled = true;
-        lmActiveModeLabel.textContent = "Prüfe…";
+        lmActiveModeLabel.textContent = "Checking…";
         try {
           const resp = await fetch("/api/lmstudio/config", {
             method: "POST",
@@ -4654,7 +4672,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
 
       async function checkLMStudioLive() {
         lmCheckBtn.disabled = true;
-        lmActiveModeLabel.textContent = "Prüfe…";
+        lmActiveModeLabel.textContent = "Checking…";
         try {
           const urlVal = encodeURIComponent(lmUrlInput.value.trim());
           const resp = await fetch(`/api/lmstudio/status?base_url=${urlVal}`);
@@ -4682,7 +4700,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
         syncLMStudioConfig({ hybrid_enabled: false, base_url: lmUrlInput.value.trim() });
       });
 
-      // Sanftes Live-Aktualisieren der Verblassungs-Anzeige alle 5 Sekunden
+      // Gentle live refresh of memory decay display every 5 seconds
       setInterval(async () => {
         if (!isInitialized || isDreaming) return;
         try {
@@ -4706,7 +4724,7 @@ FRONTEND_HTML: str = r"""<!DOCTYPE html>
           if (stateResp.ok) applyState(await stateResp.json(), true);
           if (lmResp.ok) applyLMStudioStatus(await lmResp.json());
         } catch {
-          paramSyncStatus.textContent = "Server nicht erreichbar";
+          paramSyncStatus.textContent = "Server unreachable";
         }
       }
 
@@ -4801,7 +4819,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="QNN Hybrid-Sprachdialog (QNN + LM Studio), Gedächtnis & Traum-Konsolidierung",
+    title="QNN Hybrid Dialogue (QNN + LM Studio), Memory & Dream Consolidation",
     version="3.1.0",
     lifespan=lifespan,
 )
